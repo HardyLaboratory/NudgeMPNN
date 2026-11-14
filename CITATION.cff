@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+title: "nudgeMPNN: a developability bias for ProteinMPNN"
+message: "If you use this software, please cite it."
+type: software
+authors:
+  - family-names: Silke
+    given-names: Ben
+repository-code: "https://github.com/ben-silke/nudgeMPNN"
+license: MIT
+version: 0.1.0
+abstract: >-
+  Four developability terms added to ProteinMPNN's output logits: surface
+  hydrophobicity away from the interface, oxidation-prone exposed methionine
+  and tryptophan, a net-charge band, and sequence-liability motifs.
+  ProteinMPNN is unmodified and unretrained. The first two export as a bias
+  matrix that official ProteinMPNN reads through --bias_by_res_jsonl; the other
+  two are measured on the sequence while it is being decoded and run inside a
+  patched decode loop.
+keywords:
+  - protein design
+  - ProteinMPNN
+  - developability
+  - inverse folding
+references:
+  - type: article
+    title: "Robust deep learning-based protein sequence design using ProteinMPNN"
+    authors:
+      - family-names: Dauparas
+        given-names: Justas
+    journal: Science
+    year: 2022
+    doi: 10.1126/science.add2187

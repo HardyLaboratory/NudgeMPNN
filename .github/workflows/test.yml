@@ -1,0 +1,42 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tier1:
+    name: "Tier 1, numpy only (py${{ matrix.python }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install with no optional extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e '.[test]'
+      - name: The package must import with numpy alone
+        run: python -c "import nudgempnn; print(nudgempnn.__version__)"
+      - run: python -m pytest -q
+
+  parity:
+    name: "The numpy port against the JAX original"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -e '.[test]' jax jaxlib
+      - name: The parity tests must run, not skip
+        run: python -m pytest tests/test_geometry.py -q -k matches_jax -W error::UserWarning
