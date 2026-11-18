@@ -39,6 +39,17 @@ The same shape as the ipSAE scripts: no training, no new weights, no GPU.
 Those are the weights each term was validated at on its own, against the same
 shared control decode of the same 624 backbones.
 
+A fifth term, `esm`, is available and is **not** one of those four:
+
+| term | what it encourages | weight | tier |
+|---|---|---|---|
+| `esm` | what ESM-2 expects at each position | **unmeasured** | needs the esm extra |
+
+It was not in that screen, so there is no weight to default to and
+`--terms esm` without `--weight esm=...` is refused rather than guessed. It is
+also the only term that encourages rather than discourages: a profile states
+what is wanted. See [the ESM-2 term](#the-esm-2-term) below.
+
 `hyd` is masked to the **exposed non-interface** surface, and that masking is
 not a detail. Hydrophobicity is wanted exactly where it gets buried on binding
 and unwanted everywhere else: the hydrophobic effect is the dominant driver of
@@ -78,11 +89,65 @@ over two, but the two that win straddle the tiers. Tier 1 on its own gives you
 This is stated here rather than buried, because it decides whether Tier 1 alone
 is enough for what you are doing.
 
+## The ESM-2 term
+
+`esm` asks a protein language model what belongs at each position and adds that
+preference to ProteinMPNN's logits. ESM-2 is **not** retrained and ProteinMPNN
+is still untouched; this is one more additive bias.
+
+```bash
+pip install 'nudgeMPNN[esm]'                       # jax; no haiku, no ColabDesign
+pip install 'nudgeMPNN[esm-convert]'               # torch + fair-esm, once
+python -m nudgempnn.esm.convert --model esm2_t33_650M_UR50D \
+    --out-dir ~/.cache/nudgempnn/esm2              # ~2.6 GB of float32 weights
+
+nudgempnn bias --pdb design.pdb --design-chain B \
+    --terms hyd,ox,esm --weight esm=1.0 \
+    --format proteinmpnn --out bias_by_res.jsonl
+```
+
+The converter is needed once, to read the published checkpoint; nothing at bias
+time wants torch. `$NUDGEMPNN_ESM2_DIR` overrides where the `.npz` is looked
+for.
+
+`esm` is a profile fixed before decoding starts, so it exports into a bias file
+like `hyd` and `ox` — but it is not computed from the backbone alone, which is
+why it is its own tier. The profile is a **masked-marginal** estimate over the
+sequence the backbone arrives with: position *i* is masked, ESM-2 predicts it
+from the rest, and the result becomes row *i*. That is *L* forward passes once
+per backbone, not per sampled sequence.
+
+**Read the limits before reading a result off it.** The conditioning context is
+wrong by construction — ProteinMPNN replaces a median 63.4% of residues, so by
+the end of decoding most of the context the profile assumed is gone. A
+masked-marginal profile is also 20 independent numbers per position, so it
+cannot express "R here only if D is there", which is most of what a language
+model knows about a fold. A positive result means the bias raised PLL; a null
+means this *marginal, fixed-context* form of ESM-2 preference did not move it.
+Neither licenses a claim about naturalness terms in general.
+`src/nudgempnn/esm/profile.py` says this at more length.
+
+In Python, with the profile computed once and reused across samples:
+
+```python
+from nudgempnn import axes_for_terms
+from nudgempnn.esm import esm_profile
+
+profile = esm_profile(binder_sequence)        # [L, 20], centred and floored
+axes = axes_for_terms(["hyd", "ox", "esm"],
+                      weights={"esm": 1.0},
+                      esm_kwargs={"profile": profile})
+```
+
+Importing `nudgempnn` never imports jax: `nudgempnn.esm` is reached only when
+the term is asked for, and `esm_axis` at weight 0 runs no model at all.
+
 ## Install
 
 ```bash
 pip install nudgeMPNN                 # Tier 1: numpy only
 pip install 'nudgeMPNN[sampler]'      # Tier 2: adds jax and dm-haiku
+pip install 'nudgeMPNN[esm]'          # Tier 3: adds jax, for the esm term
 ```
 
 Tier 2 also needs ColabDesign, which has no PyPI release:

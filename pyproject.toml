@@ -12,7 +12,8 @@ license = { file = "LICENSE" }
 authors = [{ name = "Ben Silke" }]
 keywords = [
     "protein design", "ProteinMPNN", "developability", "inverse folding",
-    "binder design", "aggregation", "deamidation",
+    "binder design", "aggregation", "deamidation", "ESM-2",
+    "protein language model",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -27,6 +28,13 @@ dependencies = ["numpy>=1.21"]
 # Tier 2, the patched decode loop. ColabDesign has no PyPI release, so it is
 # installed separately; see the README.
 sampler = ["jax>=0.4.14", "dm-haiku>=0.0.10"]
+# Tier 3, the ESM-2 profile. jax only -- no haiku and no ColabDesign: the
+# transformer is a plain-jax port. The weights are converted once, separately.
+esm = ["jax>=0.4.14"]
+# Only for `python -m nudgempnn.esm.convert`, which reads the published
+# checkpoint once and writes the .npz this package loads. Never needed at bias
+# time, and deliberately not implied by `esm`.
+esm-convert = ["torch>=2.0", "fair-esm>=2.0.0"]
 test = ["pytest>=7"]
 
 [project.scripts]

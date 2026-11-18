@@ -21,6 +21,14 @@ a matrix fixed in advance. Both run inside a patched decode loop, behind
 
 Be aware of what that split costs. The best measured two-term combination is
 surface hydrophobicity plus liability motifs — one term from each tier.
+
+**Tier 3, ESM-2 naturalness.** ``esm`` is a per-position preference read off a
+650M-parameter language model, so it needs jax and a converted checkpoint:
+``pip install 'nudgeMPNN[esm]'``. It is a ``"profile"``-mode axis, fixed before
+decoding starts like Tier 1, and it carries no measured weight because it was
+not in the screen the other four terms were scored on. :mod:`nudgempnn.esm` is
+**not imported here** — importing this package must not pull in jax — so reach
+for it explicitly, or ask ``axes_for_terms`` for the ``"esm"`` term.
 """
 
 from __future__ import annotations
@@ -29,10 +37,11 @@ __version__ = "0.1.0"
 
 from .alphabet import (AF_ALPHABET, AF_TO_MPNN, MPNN_ALPHABET, MPNN_TO_AF,
                        RESTYPES, af_to_mpnn, mpnn_to_af, residue_indicator)
-from .axes import (MEASURED_CHARGE_BAND, MEASURED_CHARGE_PH,
-                   MEASURED_CHARGE_SCALE, MEASURED_WEIGHTS, SAMPLER_TERMS,
-                   STATIC_TERMS, TERMS, BiasAxis, axes_for_terms,
-                   build_bias_matrix, describe, is_running_band, term_axis)
+from .axes import (EXPORTABLE_TERMS, MEASURED_CHARGE_BAND, MEASURED_CHARGE_PH,
+                   MEASURED_CHARGE_SCALE, MEASURED_WEIGHTS, PROFILE_TERMS,
+                   SAMPLER_TERMS, STATIC_TERMS, TERMS, BiasAxis,
+                   axes_for_terms, build_bias_matrix, describe,
+                   is_running_band, term_axis)
 from .band import band_logit_bias, build_band_arrays, running_aggregate
 from .bias import (BiasResult, band_specs, bias_from_pdb, bias_from_structure,
                    mask_weights_for_chain, sequence_report)
@@ -51,7 +60,8 @@ from .properties import (aggregate_value, aggregate_vector, apolar_vector,
 from .structure import Chain, Residue, Structure, one_hot, read_pdb
 
 __all__ = [
-    "AF_ALPHABET", "AF_TO_MPNN", "MPNN_ALPHABET", "MPNN_TO_AF", "RESTYPES",
+    "AF_ALPHABET", "AF_TO_MPNN", "EXPORTABLE_TERMS", "MPNN_ALPHABET",
+    "MPNN_TO_AF", "PROFILE_TERMS", "RESTYPES",
     "BiasAxis", "BiasResult", "Chain", "LIABILITY_MOTIFS",
     "MEASURED_CHARGE_BAND", "MEASURED_CHARGE_PH", "MEASURED_CHARGE_SCALE",
     "MEASURED_MOTIF_WEIGHT", "MEASURED_WEIGHTS", "Motif", "MotifMember",
