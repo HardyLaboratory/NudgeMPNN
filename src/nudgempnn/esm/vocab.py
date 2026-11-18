@@ -1,11 +1,7 @@
 """The ESM-2 model zoo and vocabulary -- plain data, no jax.
 
-Split out of :mod:`nudgempnn.esm.model` so that the amino-acid-to-token
-mapping in :func:`nudgempnn.esm.scoring.aa20_to_esm_matrix` -- and the test
-that pins it -- can be built in an install with no jax. The permutation is the
-one thing here that fails silently: a wrong row scores the wrong residue and
-nothing downstream can tell. It is tested the way the ProteinMPNN/AlphaFold
-permutation is tested, which means it has to be importable on its own.
+Split out of :mod:`nudgempnn.esm.model` so the amino-acid-to-token permutation,
+which fails silently, is testable without jax.
 """
 
 from __future__ import annotations

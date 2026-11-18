@@ -45,10 +45,8 @@ A fifth term, `esm`, is available and is **not** one of those four:
 |---|---|---|---|
 | `esm` | what ESM-2 expects at each position | **unmeasured** | needs the esm extra |
 
-It was not in that screen, so there is no weight to default to and
-`--terms esm` without `--weight esm=...` is refused rather than guessed. It is
-also the only term that encourages rather than discourages: a profile states
-what is wanted. See [the ESM-2 term](#the-esm-2-term) below.
+It was not in that screen, so `--terms esm` without `--weight esm=...` is
+refused rather than guessed. See [the ESM-2 term](#the-esm-2-term) below.
 
 `hyd` is masked to the **exposed non-interface** surface, and that masking is
 not a detail. Hydrophobicity is wanted exactly where it gets buried on binding
@@ -110,22 +108,17 @@ The converter is needed once, to read the published checkpoint; nothing at bias
 time wants torch. `$NUDGEMPNN_ESM2_DIR` overrides where the `.npz` is looked
 for.
 
-`esm` is a profile fixed before decoding starts, so it exports into a bias file
-like `hyd` and `ox` — but it is not computed from the backbone alone, which is
-why it is its own tier. The profile is a **masked-marginal** estimate over the
-sequence the backbone arrives with: position *i* is masked, ESM-2 predicts it
-from the rest, and the result becomes row *i*. That is *L* forward passes once
-per backbone, not per sampled sequence.
+`esm` is fixed before decoding starts, so it exports into a bias file like `hyd`
+and `ox`, but it is not computed from the backbone alone. The profile is a
+**masked-marginal** estimate over the sequence the backbone arrives with:
+position *i* is masked, ESM-2 predicts it from the rest, and the result becomes
+row *i*. That is *L* forward passes per backbone, not per sampled sequence.
 
-**Read the limits before reading a result off it.** The conditioning context is
-wrong by construction — ProteinMPNN replaces a median 63.4% of residues, so by
-the end of decoding most of the context the profile assumed is gone. A
-masked-marginal profile is also 20 independent numbers per position, so it
-cannot express "R here only if D is there", which is most of what a language
-model knows about a fold. A positive result means the bias raised PLL; a null
-means this *marginal, fixed-context* form of ESM-2 preference did not move it.
-Neither licenses a claim about naturalness terms in general.
-`src/nudgempnn/esm/profile.py` says this at more length.
+**Two limits before you read a result off it.** The conditioning context is
+wrong by construction, since ProteinMPNN replaces a median 63.4% of the
+residues the profile assumed; and a masked-marginal profile is 20 independent
+numbers per position, so it cannot express "R here only if D is there". A null
+result says nothing about naturalness terms in general.
 
 In Python, with the profile computed once and reused across samples:
 

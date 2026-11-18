@@ -22,13 +22,10 @@ a matrix fixed in advance. Both run inside a patched decode loop, behind
 Be aware of what that split costs. The best measured two-term combination is
 surface hydrophobicity plus liability motifs — one term from each tier.
 
-**Tier 3, ESM-2 naturalness.** ``esm`` is a per-position preference read off a
+**Tier 3, ESM-2 naturalness.** ``esm`` reads a per-position preference off a
 650M-parameter language model, so it needs jax and a converted checkpoint:
-``pip install 'nudgeMPNN[esm]'``. It is a ``"profile"``-mode axis, fixed before
-decoding starts like Tier 1, and it carries no measured weight because it was
-not in the screen the other four terms were scored on. :mod:`nudgempnn.esm` is
-**not imported here** — importing this package must not pull in jax — so reach
-for it explicitly, or ask ``axes_for_terms`` for the ``"esm"`` term.
+``pip install 'nudgeMPNN[esm]'``. It has no measured weight. :mod:`nudgempnn.esm`
+is not imported here, so importing this package does not pull in jax.
 """
 
 from __future__ import annotations

@@ -1,17 +1,8 @@
 """ESM-2 scoring: the ``[L, 20]`` log-probability profile.
 
-Ported from ``src/design/esm_loss.py`` in the engine this package was extracted
-from, with the hallucination-side loss (``soft_pll`` and its ColabDesign
-registration) left behind. What survives is the scoring path the loss was built
-on, so the two cannot disagree about what ESM-2 said.
-
-One thing changes in the move. In the engine the amino-acid order came from
-``colabdesign.af.alphabet.residue_constants.restypes``, with a hard-coded
-fallback for environments where ColabDesign is absent. Here it comes from
-:data:`nudgempnn.alphabet.RESTYPES`, which is the same 20 letters in the same
-AlphaFold order (``ARNDCQEGHILKMFPSTWYV``) pinned as a literal and asserted by
-``tests/test_alphabet.py``. The ESM path therefore needs no ColabDesign at all
--- only jax and the converted weights.
+Ported from the engine's ``esm_loss.py``, keeping the scoring path. jax and
+:mod:`nudgempnn.esm.model` are imported inside the functions, so importing this
+module stays numpy-only.
 """
 
 from __future__ import annotations
@@ -22,26 +13,13 @@ import numpy as np
 
 from ..alphabet import RESTYPES
 
-# jax and .model (which imports jax at module scope) are imported inside the
-# functions. Importing this module must stay numpy-only, so that
-# ``nudgempnn.esm.esm_axis`` can hand back a well-formed weight-0 axis -- and
-# the tests can check the parts that are arithmetic -- in an install that has
-# no jax.
-
 #: Modes that yield a value at every position, so a complete profile.
 PROFILE_MODES = ("masked_full", "unmasked")
 
 
 def aa20_to_esm_matrix() -> np.ndarray:
-    """``[20, V]`` one-hot map from the 20 amino acids to the ESM-2 vocabulary.
-
-    This package works in :data:`nudgempnn.alphabet.RESTYPES` order
-    (``ARNDCQEGHILKMFPSTWYV``); ESM-2 uses its own 33-token vocabulary in a
-    completely different order. Getting this mapping wrong silently scores the
-    wrong residues -- the same failure mode as the ProteinMPNN/AlphaFold
-    permutation in :mod:`nudgempnn.alphabet` -- so it is built from the two
-    canonical tables rather than hard-coded.
-    """
+    """``[20, V]`` one-hot map to the ESM-2 vocabulary. Built from the canonical
+    tables, never hard-coded: a wrong row silently scores the wrong residue."""
     from .vocab import ESM2_TOK_TO_IDX, VOCAB_SIZE
 
     mat = np.zeros((len(RESTYPES), VOCAB_SIZE), dtype=np.float32)
@@ -61,19 +39,7 @@ def position_logprobs(
     remat: bool = False,
 ) -> "Any":
     """``[L, 20]`` log-probability of each amino acid at each position.
-
-    In ``masked_full`` mode entry ``[i, a]`` is
-    ``log p(a at i | sequence with position i masked)`` -- the masked-marginal
-    estimate, which is the procedure the retrospective PLL harness uses. That
-    costs ``L`` forward passes.
-
-    ``unmasked`` is one forward pass with nothing masked; the model can read
-    each answer off its own input, so the profile is sharper than it should be
-    but costs one pass instead of ``L``. ``masked_subset``, which the engine's
-    loss accepts, scores a random subset of positions and leaves the rest
-    unmasked: a fine loss estimator and not a complete profile, so it is
-    rejected here.
-    """
+    ``masked_full`` is the masked-marginal estimate at ``L`` forward passes."""
     import jax
     import jax.numpy as jnp
 
@@ -109,6 +75,4 @@ def position_logprobs(
         return jax.lax.map(one, eye)
 
     raise ValueError(
-        f"position_logprobs supports {PROFILE_MODES}; got {mode!r}. "
-        "'masked_subset' scores only a random subset of positions and cannot "
-        "produce a complete profile.")
+        f"position_logprobs supports {PROFILE_MODES}; got {mode!r}")

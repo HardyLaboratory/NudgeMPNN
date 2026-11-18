@@ -42,8 +42,7 @@ _HOST_CACHE: dict[Any, dict[str, Any]] = {}
 _DEVICE_CACHE: dict[Any, dict[str, Any]] = {}
 _CACHE_LOCK = threading.RLock()
 
-#: Checked in order; the BindCraft name is honoured so an existing
-#: conversion keeps working after the move into this package.
+#: Checked in order; the BindCraft name still works after the move.
 _ENV_VARS = ("NUDGEMPNN_ESM2_DIR", "BINDCRAFT_ESM2_DIR")
 _ENV_VAR = _ENV_VARS[0]
 
@@ -70,13 +69,8 @@ def _tree_is_live(tree: dict[str, Any]) -> bool:
 
 
 def default_weights_dir() -> str:
-    """``~/.cache/nudgempnn/esm2`` -- the default location.
-
-    A pip-installed package has no writable in-tree ``params/`` directory to
-    put a multi-gigabyte conversion in, so the default is a user cache rather
-    than somewhere beside the code. Override with ``--esm-weights-dir``, the
-    ``weights_dir`` argument, or ``$NUDGEMPNN_ESM2_DIR``.
-    """
+    """``~/.cache/nudgempnn/esm2``: a pip-installed package has no writable
+    in-tree directory for a multi-gigabyte conversion."""
     return os.path.join(os.path.expanduser("~"), ".cache", "nudgempnn", "esm2")
 
 

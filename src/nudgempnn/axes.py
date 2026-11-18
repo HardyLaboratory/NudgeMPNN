@@ -33,8 +33,7 @@ from .properties import (aggregate_value, mask_vector, property_vector,
 #: ``chg`` net charge, running band (-2, +2) e, ``non_interface``
 #: ``mot`` liability motifs, decode-time kernel, all three classes
 #:
-#: ``esm`` is deliberately absent: it was not in that screen, so it has no
-#: measured weight and a caller must state one. See :mod:`nudgempnn.esm`.
+#: ``esm`` is absent: it was not in that screen, so a caller states its weight.
 MEASURED_WEIGHTS = {"hyd": 3.0, "ox": 3.0, "chg": 1.0, "mot": 2.0}
 
 #: The measured band on the binder's net charge, in elementary charges.
@@ -54,10 +53,8 @@ MEASURED_CHARGE_PH = 7.4
 STATIC_TERMS = ("hyd", "ox")
 SAMPLER_TERMS = ("chg", "mot")
 
-#: Terms that are a per-position profile supplied from outside the geometry:
-#: they go in the static matrix like :data:`STATIC_TERMS`, because they are
-#: fixed before decoding starts, but they are not computed from the backbone
-#: alone and carry their own install cost. See :mod:`nudgempnn.esm`.
+#: A per-position profile from outside the geometry: fixed before decoding like
+#: :data:`STATIC_TERMS`, but not computed from the backbone and installed apart.
 PROFILE_TERMS = ("esm",)
 
 TERMS = STATIC_TERMS + SAMPLER_TERMS + PROFILE_TERMS
@@ -302,15 +299,10 @@ def axes_for_terms(
 ) -> list[BiasAxis]:
     """Axes for the named terms, at the measured weights unless overridden.
 
-    ``"mot"`` is skipped: it is a decode-time kernel, not an axis, and
-    :func:`nudgempnn.motifs.resolve_motifs` owns it.
-
-    ``"esm"`` is built from ``esm_sequence`` -- the designed chain's sequence as
-    the backbone arrives with it -- and costs one ESM-2 pass per position, so it
-    is only computed when the term is asked for at a non-zero weight.
-    ``esm_kwargs`` is passed through to :func:`nudgempnn.esm.esm_axis`
-    (``mask``, ``model_name``, ``weights_dir``, ``dtype``, ``mode``, ``floor``,
-    ``profile``). It has no measured weight, so ``weights["esm"]`` is required.
+    ``"mot"`` is skipped -- it is a decode-time kernel, not an axis. ``"esm"``
+    is built from ``esm_sequence`` (the sequence the backbone arrives with) with
+    ``esm_kwargs`` passed to :func:`nudgempnn.esm.esm_axis`, and needs an
+    explicit ``weights["esm"]``.
     """
     weights = weights or {}
     terms = list(terms)                 # may be a generator; iterated twice
