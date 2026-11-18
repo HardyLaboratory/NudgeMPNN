@@ -15,8 +15,9 @@ import sys
 
 from . import __version__
 from .axes import (MEASURED_CHARGE_BAND, MEASURED_CHARGE_PH,
-                   MEASURED_CHARGE_SCALE, MEASURED_WEIGHTS, SAMPLER_TERMS,
-                   STATIC_TERMS, TERM_NOTES, TERMS, axes_for_terms, describe)
+                   MEASURED_CHARGE_SCALE, MEASURED_WEIGHTS, PROFILE_TERMS,
+                   SAMPLER_TERMS, STATIC_TERMS, TERM_NOTES, TERMS,
+                   axes_for_terms, describe)
 from .geometry import INTERFACE_CUTOFF, MASK_TEMPERATURE, SURFACE_CUTOFF
 
 
@@ -85,6 +86,20 @@ def _add_common(parser):
     parser.add_argument("--interface-cutoff", type=float, default=INTERFACE_CUTOFF,
                         help="CB-CB distance in Angstrom counting as a "
                              f"cross-chain contact (default {INTERFACE_CUTOFF})")
+    parser.add_argument("--esm-model", default=None,
+                        help="ESM-2 model for the 'esm' term "
+                             "(default esm2_t33_650M_UR50D)")
+    parser.add_argument("--esm-weights-dir", default=None,
+                        help="where the converted ESM-2 .npz lives; defaults to "
+                             "$NUDGEMPNN_ESM2_DIR, then ~/.cache/nudgempnn/esm2")
+    parser.add_argument("--esm-mode", default="masked_full",
+                        choices=("masked_full", "unmasked"),
+                        help="masked_full is L forward passes and the "
+                             "masked-marginal estimate; unmasked is one pass "
+                             "and sharper than it should be")
+    parser.add_argument("--esm-mask", default="all",
+                        help="mask rule for the esm axis (default all: "
+                             "naturalness has no interface asymmetry)")
     parser.add_argument("--quiet", action="store_true", help="no summary on stderr")
 
 
@@ -96,12 +111,32 @@ def _resolve(args):
     weights = dict(MEASURED_WEIGHTS)
     weights.update(overrides)
 
+    esm_sequence, esm_kwargs = None, {}
+    if "esm" in args.terms:
+        if "esm" not in overrides:
+            raise SystemExit(
+                "--terms esm needs a weight: it was not in the screen the other "
+                "four terms were scored on, so there is no measured default.\n"
+                "Pass one, e.g. --weight esm=1.0")
+        # The profile is conditioned on the sequence the backbone arrives with,
+        # which is in the file we are about to read anyway.
+        from .structure import read_pdb
+
+        esm_sequence = read_pdb(args.pdb).chain(args.design_chain).sequence
+        # None means "not given": let esm_axis keep its own defaults.
+        esm_kwargs = {k: v for k, v in
+                      {"model_name": args.esm_model, "mode": args.esm_mode,
+                       "weights_dir": args.esm_weights_dir,
+                       "mask": args.esm_mask}.items() if v is not None}
+
     axes = axes_for_terms(
         [t for t in args.terms if t != "mot"],
         weights=weights,
         ph=args.ph,
         charge_band=args.charge_band,
         charge_scale=args.charge_scale,
+        esm_sequence=esm_sequence,
+        esm_kwargs=esm_kwargs,
     )
     motif_weights = (measured_motif_weights(weights["mot"])
                      if "mot" in args.terms else {})
@@ -110,16 +145,23 @@ def _resolve(args):
 
 
 def cmd_terms(args) -> int:
-    print("The four terms, and the weight each was validated at.\n")
-    print(f"{'term':<6}{'weight':<9}what it does")
+    print("The four measured terms, and the weight each was validated at,")
+    print("plus one unmeasured term you must weight yourself.\n")
+    print(f"{'term':<6}{'weight':<11}what it does")
     for term in TERMS:
-        print(f"{term:<6}{MEASURED_WEIGHTS[term]:<9.3g}{TERM_NOTES[term]}")
+        weight = MEASURED_WEIGHTS.get(term)
+        shown = f"{weight:<11.3g}" if weight is not None else f"{'unmeasured':<11}"
+        print(f"{term:<6}{shown}{TERM_NOTES[term]}")
     print()
     print("Static matrix, works with any ProteinMPNN today:")
     print("  " + ", ".join(STATIC_TERMS))
     print("Measured on the sequence while it is being decoded, so these need")
     print("the patched sampler (pip install 'nudgeMPNN[sampler]'):")
     print("  " + ", ".join(SAMPLER_TERMS))
+    print("A profile fixed before decoding, so it exports like the static")
+    print("terms, but read off a language model (pip install 'nudgeMPNN[esm]'")
+    print("plus converted weights, and no measured weight -- set one):")
+    print("  " + ", ".join(PROFILE_TERMS))
     print()
     print("The best measured pair is hyd + mot: 1.987 against 2.035 for all")
     print("four terms at a third weight, which is a tie inside the 0.048 tie")

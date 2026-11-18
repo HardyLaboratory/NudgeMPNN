@@ -32,6 +32,8 @@ from .properties import (aggregate_value, mask_vector, property_vector,
 #: ``ox``  oxidation-prone exposed M/W, penalise, ``exposed``
 #: ``chg`` net charge, running band (-2, +2) e, ``non_interface``
 #: ``mot`` liability motifs, decode-time kernel, all three classes
+#:
+#: ``esm`` is absent: it was not in that screen, so a caller states its weight.
 MEASURED_WEIGHTS = {"hyd": 3.0, "ox": 3.0, "chg": 1.0, "mot": 2.0}
 
 #: The measured band on the binder's net charge, in elementary charges.
@@ -50,7 +52,15 @@ MEASURED_CHARGE_PH = 7.4
 #: Which terms go in the static matrix, and which need the patched sampler.
 STATIC_TERMS = ("hyd", "ox")
 SAMPLER_TERMS = ("chg", "mot")
-TERMS = STATIC_TERMS + SAMPLER_TERMS
+
+#: A per-position profile from outside the geometry: fixed before decoding like
+#: :data:`STATIC_TERMS`, but not computed from the backbone and installed apart.
+PROFILE_TERMS = ("esm",)
+
+TERMS = STATIC_TERMS + SAMPLER_TERMS + PROFILE_TERMS
+
+#: Terms that can be written into a matrix fixed before decoding starts.
+EXPORTABLE_TERMS = STATIC_TERMS + PROFILE_TERMS
 
 #: One-line description of each term, for ``nudgempnn terms``.
 TERM_NOTES = {
@@ -58,6 +68,8 @@ TERM_NOTES = {
     "ox": "oxidation-prone exposed methionine and tryptophan (static matrix)",
     "chg": "net charge held in a band, measured while decoding (needs the sampler)",
     "mot": "deamidation NG/NS/NT, isomerisation DG/DP, sequon N-X-S/T (needs the sampler)",
+    "esm": "ESM-2 masked-marginal preference, from the arriving sequence "
+           "(static matrix; needs the esm extra and converted weights)",
 }
 
 
@@ -252,6 +264,11 @@ def term_axis(
     not an axis — it is a decode-time kernel with its own weights — so it raises
     here; use :func:`nudgempnn.motifs.resolve_motifs`.
     """
+    if term == "esm":
+        raise ValueError(
+            "'esm' needs a sequence to score, which this function does not "
+            "take; see nudgempnn.esm.esm_axis, or pass esm_sequence= to "
+            "axes_for_terms")
     if weight is None:
         weight = MEASURED_WEIGHTS[term]
     if term == "hyd":
@@ -273,12 +290,42 @@ def term_axis(
     raise KeyError(f"unknown term {term!r}; known: {sorted(TERMS)}")
 
 
-def axes_for_terms(terms: Iterable[str], weights: dict | None = None,
-                   **kwargs) -> list[BiasAxis]:
-    """Axes for the named terms, at the measured weights unless overridden."""
+def axes_for_terms(
+    terms: Iterable[str],
+    weights: dict | None = None,
+    esm_sequence: str | None = None,
+    esm_kwargs: dict | None = None,
+    **kwargs,
+) -> list[BiasAxis]:
+    """Axes for the named terms, at the measured weights unless overridden.
+
+    ``"mot"`` is skipped -- it is a decode-time kernel, not an axis. ``"esm"``
+    is built from ``esm_sequence`` (the sequence the backbone arrives with) with
+    ``esm_kwargs`` passed to :func:`nudgempnn.esm.esm_axis`, and needs an
+    explicit ``weights["esm"]``.
+    """
     weights = weights or {}
-    return [term_axis(t, weights.get(t), **kwargs)
-            for t in terms if t != "mot"]
+    terms = list(terms)                 # may be a generator; iterated twice
+    out = [term_axis(t, weights.get(t), **kwargs)
+           for t in terms if t not in ("mot", "esm")]
+
+    if "esm" in terms:
+        from .esm import esm_axis               # heavy; only on request
+
+        esm_kwargs = dict(esm_kwargs or {})
+        weight = weights.get("esm")
+        if weight is None:
+            raise ValueError(
+                "'esm' has no measured weight -- it was not in the screen the "
+                "other four terms were scored on -- so pass one explicitly, "
+                "e.g. axes_for_terms(['esm'], weights={'esm': 1.0})")
+        if weight and esm_sequence is None and esm_kwargs.get("profile") is None:
+            raise ValueError(
+                "'esm' at weight %g needs esm_sequence (or a precomputed "
+                "profile= in esm_kwargs) to score" % weight)
+        out.append(esm_axis(esm_sequence, weight=weight, **esm_kwargs))
+
+    return out
 
 
 def describe(axes: Iterable[BiasAxis], motif_weights: dict | None = None) -> str:
