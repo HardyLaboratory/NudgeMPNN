@@ -1,4 +1,4 @@
-# nudgeMPNN
+# NudgeMPNN
 
 A developability bias for ProteinMPNN. **ProteinMPNN itself is unmodified and
 unretrained.**
@@ -6,30 +6,20 @@ unretrained.**
 Protein binder design pipelines hallucinate a backbone and then let ProteinMPNN
 write the sequence. ProteinMPNN changes a median 63.4% of the residues, so any
 property that follows from *which residue is where* does not survive from the
-backbone stage to the delivered design. Measured backbone-to-ProteinMPNN
-correlations are +0.31 for aggregation-prone surface patches, but **-0.07 for
-surface hydrophobicity, -0.16 for net charge and +0.18 for liability motifs**.
+backbone stage.
 
 Backbone design is the hook for shape. ProteinMPNN is the hook for composition.
-This is the composition side: four developability terms added to ProteinMPNN's
-output logits.
+The terms are added to ProteinMPNN's
+output logits. NudgeMPNN calculates the bias from the backbone coordinates. The burial count, soft surface-exposure membership and a soft
+cross-chain contact probability, all of which change with the structure.
 
-## What it is, concretely
+**This is a Python package with a command line.** Read a PDB, write a bias file.
+Nothing is retrained, so there are no weights to ship.
 
-**Not a weight file.** Nothing is retrained, so there are no weights to ship.
-(That is the difference from MPNNsol, which *is* retrained ProteinMPNN weights.)
 
-**Not one static JSON either.** The bias is computed from the backbone
-coordinates — a burial count, a soft surface-exposure membership and a soft
-cross-chain contact probability, all of which change with the structure. A JSON
-file is what the tool **writes**, not what it **is**.
+## Terms
 
-**It is a Python package with a command line.** Read a PDB, write a bias file.
-The same shape as the ipSAE scripts: no training, no new weights, no GPU.
-
-## The four terms
-
-| term | what it discourages | weight | tier |
+| term | bias against | weight | requirements |
 |---|---|---|---|
 | `hyd` | apolar residues on the exposed surface, away from the interface | 3.0 logit units | static matrix |
 | `ox` | methionine and tryptophan where they are exposed | 3.0 logit units | static matrix |
@@ -39,9 +29,7 @@ The same shape as the ipSAE scripts: no training, no new weights, no GPU.
 Those are the weights each term was validated at on its own, against the same
 shared control decode of the same 624 backbones.
 
-A fifth term, `esm`, is available and is **not** one of those four:
-
-| term | what it encourages | weight | tier |
+| term | what it encourages | weight | requirements |
 |---|---|---|---|
 | `esm` | what ESM-2 expects at each position | **unmeasured** | needs the esm extra |
 
@@ -58,8 +46,8 @@ interface face counts as "surface". Minimising it therefore strips the
 interface too: measured at weight 1.0, interface hydrophobicity fell 12.4
 points with a confidence interval excluding zero.
 
-## Two tiers, and why the split is forced
-
+## Requirements
+There are two parts to NudgeMPNN which can be used differently. The hyd and ox terms are more lightweight.
 | term | a single-residue property? | can be a fixed matrix? |
 |---|---|---|
 | `hyd` | yes | **yes** |
@@ -71,12 +59,10 @@ points with a confidence interval excluding zero.
 as a `[L, 21]` additive logit matrix, and official ProteinMPNN already accepts
 exactly that through `--bias_by_res_jsonl`. Installs with numpy alone.
 
-**Tier 2 needs a patched decode loop.** The charge band is measured on the
+**Charge and Motif changes need a patched decode loop.** The charge band is measured on the
 sequence being decoded, and whether `G` at position *i+1* is a liability depends
 on what landed at *i*. Neither quantity exists before decoding starts, so
 neither can be a matrix fixed in advance.
-
-### Be aware of what the split costs
 
 **The best measured two-term combination is `hyd` + `mot` — one term from each
 tier.** `hyd`+`mot` scored 1.987 against 2.035 for all four terms at a third
@@ -87,7 +73,7 @@ over two, but the two that win straddle the tiers. Tier 1 on its own gives you
 This is stated here rather than buried, because it decides whether Tier 1 alone
 is enough for what you are doing.
 
-## The ESM-2 term
+## ESM-2 term
 
 `esm` asks a protein language model what belongs at each position and adds that
 preference to ProteinMPNN's logits. ESM-2 is **not** retrained and ProteinMPNN
@@ -114,11 +100,6 @@ and `ox`, but it is not computed from the backbone alone. The profile is a
 position *i* is masked, ESM-2 predicts it from the rest, and the result becomes
 row *i*. That is *L* forward passes per backbone, not per sampled sequence.
 
-**Two limits before you read a result off it.** The conditioning context is
-wrong by construction, since ProteinMPNN replaces a median 63.4% of the
-residues the profile assumed; and a masked-marginal profile is 20 independent
-numbers per position, so it cannot express "R here only if D is there". A null
-result says nothing about naturalness terms in general.
 
 In Python, with the profile computed once and reused across samples:
 
@@ -195,7 +176,7 @@ from nudgempnn.sampler import apply_composition_bias
 apply_composition_bias(mpnn_model, axes_for_terms(["hyd", "ox"]), design_len=76)
 ```
 
-## All four terms, through the patched sampler
+## Terms through the patched sampler
 
 ```bash
 nudgempnn sample --pdb design.pdb --design-chain B \
@@ -225,10 +206,10 @@ input.
 ### The residue order
 
 Official ProteinMPNN indexes `ACDEFGHIKLMNPQRSTVWYX`. ColabDesign's `bias`
-input is AlphaFold order, `ARNDCQEGHILKMFPSTWYVX`. Hand a matrix to the wrong
+input is AlphaFold order, `ARNDCQEGHILKMFPSTWYVX`. The matrix order is important as it will still run.
 one and **it still runs, still has a plausible shape, and biases the wrong
 residues** — index 1 is cysteine in one order and arginine in the other, so a
-penalty meant for arginine lands on cysteine. Nothing downstream can detect it.
+penalty meant for arginine lands on cysteine.
 
 `--format` owns the permutation, so this cannot go wrong through the command
 line. If you build a matrix yourself, go through `nudgempnn.alphabet.af_to_mpnn`.
