@@ -135,6 +135,19 @@ def test_bad_width_raises():
         af_to_mpnn(np.zeros(19, dtype=np.float32))
 
 
+@pytest.mark.parametrize("bad", [
+    "ACDEFGHIKLMNPQRSTVWY",      # 20 wide, no X column
+    "ACDEFGHIKLMNPQRSTVWYZ",     # Z is not a column
+    "AACDEFGHIKLMNPQRSTVWY",     # A twice, Y dropped
+])
+def test_a_garbled_alphabet_is_refused(bad):
+    """The order a caller states is the one thing here that can be checked."""
+    with pytest.raises(ValueError, match="permutation"):
+        af_to_mpnn(np.zeros(20, dtype=np.float32), bad)
+    with pytest.raises(ValueError, match="permutation"):
+        mpnn_to_af(np.zeros(21, dtype=np.float32), bad)
+
+
 def test_residue_indicator_is_in_the_alphabet_given():
     ind = residue_indicator("GST", MPNN_ALPHABET)
     assert ind.shape == (21,)
