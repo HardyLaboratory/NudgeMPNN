@@ -26,6 +26,8 @@ liveness-checked on every access and silently rebuilt from the host copy, which
 than a multi-gigabyte re-read from disk.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import threading

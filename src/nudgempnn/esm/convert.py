@@ -27,6 +27,8 @@ Layout notes
   ``head_dim``).
 """
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json

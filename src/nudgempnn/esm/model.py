@@ -58,6 +58,8 @@ to get subtly wrong:
 tight tolerances on real weights.
 """
 
+from __future__ import annotations
+
 from typing import Any
 
 import jax
