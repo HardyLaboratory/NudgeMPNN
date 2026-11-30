@@ -54,6 +54,19 @@ def _pad_to_21(arr: np.ndarray) -> np.ndarray:
     return np.pad(arr, pad)
 
 
+def _check_alphabet(alphabet: str) -> None:
+    """Refuse an order that is not a permutation of the 21 columns.
+
+    The numbers in a bias row carry no label, so a matrix in the wrong order
+    cannot be detected. An ``alphabet`` string can be, and it is the only place
+    a caller states an order.
+    """
+    if sorted(alphabet) != sorted(MPNN_ALPHABET):
+        raise ValueError(
+            f"alphabet must be a permutation of {MPNN_ALPHABET!r}, "
+            f"got {alphabet!r}")
+
+
 def af_to_mpnn(vector, alphabet: str = MPNN_ALPHABET) -> np.ndarray:
     """Re-index the last axis from AlphaFold order to ProteinMPNN order.
 
@@ -61,6 +74,7 @@ def af_to_mpnn(vector, alphabet: str = MPNN_ALPHABET) -> np.ndarray:
     column ``X`` is 0 for a 20-wide input. This is the same permutation
     ColabDesign's ``_aa_convert`` applies to ``S`` and ``bias``.
     """
+    _check_alphabet(alphabet)
     padded = _pad_to_21(vector)
     index = [AF_ALPHABET.index(a) for a in alphabet]
     return padded[..., index]
@@ -72,6 +86,7 @@ def mpnn_to_af(vector, alphabet: str = MPNN_ALPHABET) -> np.ndarray:
     Takes ``[..., 21]`` and returns ``[..., 21]``. The inverse of
     :func:`af_to_mpnn`, so a round trip is the identity.
     """
+    _check_alphabet(alphabet)
     padded = _pad_to_21(vector)
     index = [alphabet.index(a) for a in AF_ALPHABET]
     return padded[..., index]

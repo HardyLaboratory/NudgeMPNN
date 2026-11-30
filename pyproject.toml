@@ -25,10 +25,10 @@ classifiers = [
 dependencies = ["numpy>=1.21"]
 
 [project.optional-dependencies]
-# Tier 2, the patched decode loop. ColabDesign has no PyPI release, so it is
+# The patched decode loop. ColabDesign has no PyPI release, so it is
 # installed separately; see the README.
 sampler = ["jax>=0.4.14", "dm-haiku>=0.0.10"]
-# Tier 3, the ESM-2 profile. jax only -- no haiku and no ColabDesign: the
+# The ESM-2 profile. jax only -- no haiku and no ColabDesign: the
 # transformer is a plain-jax port. The weights are converted once, separately.
 esm = ["jax>=0.4.14"]
 # Only for `python -m nudgempnn.esm.convert`, which reads the published

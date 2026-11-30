@@ -1,4 +1,4 @@
-"""Tier 2 — ProteinMPNN with the two biases that read the partial sequence.
+"""ProteinMPNN with the two biases that read the partial sequence.
 
 Needs JAX, haiku and ColabDesign, which is why it is behind
 ``pip install 'nudgeMPNN[sampler]'``. The kernels themselves

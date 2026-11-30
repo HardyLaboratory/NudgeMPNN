@@ -1,4 +1,4 @@
-"""From a backbone to a bias matrix. The top of the Tier 1 path.
+"""From a backbone to a bias matrix. The top of the bias-file path.
 
 One call does the whole of it: read the PDB, work out which residues are
 exposed and which are at the interface, and turn a set of axes into the

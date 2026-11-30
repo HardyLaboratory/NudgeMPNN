@@ -1,4 +1,4 @@
-"""ESM-2 naturalness as a ProteinMPNN logit bias -- the third tier.
+"""ESM-2 naturalness as a ProteinMPNN logit bias.
 
 Needs a 650M-parameter transformer and its weights, so it is its own extra::
 

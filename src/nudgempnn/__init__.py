@@ -5,24 +5,24 @@ bias is computed from the backbone coordinates and added to the model's output
 logits, so what this package produces is a file ProteinMPNN already knows how to
 read, or a matrix you add to ColabDesign's ``bias`` input.
 
-Two tiers, and the split is forced by the method rather than chosen.
+Two parts, and the split is forced by the method rather than chosen.
 
-**Tier 1, the drop-in.** Surface hydrophobicity and oxidation-prone exposed
-methionine and tryptophan are single-residue properties, so they export as a
+**The bias file.** Surface hydrophobicity and oxidation-prone exposed
+methionine and tryptophan are single-residue properties. So they export as a
 ``[L, 21]`` additive logit matrix. Official ProteinMPNN already accepts exactly
-that through ``--bias_by_res_jsonl``. No code change in the consumer, and this
-tier installs with numpy alone.
+that through ``--bias_by_res_jsonl``. No code change in the consumer, and it
+installs with numpy alone.
 
-**Tier 2, the patched sampler.** The net-charge band is a running total over the
-sequence being decoded, and a liability motif depends on what lands at the
+**The patched sampler.** The net-charge band is a running total over the
+sequence being decoded. A liability motif depends on what lands at the
 neighbouring position. Neither exists before decoding starts, so neither can be
 a matrix fixed in advance. Both run inside a patched decode loop, behind
 ``pip install 'nudgeMPNN[sampler]'``.
 
 Be aware of what that split costs. The best measured two-term combination is
-surface hydrophobicity plus liability motifs — one term from each tier.
+surface hydrophobicity plus liability motifs, one term from each part.
 
-**Tier 3, ESM-2 naturalness.** ``esm`` reads a per-position preference off a
+**The ESM-2 term.** ``esm`` reads a per-position preference off a
 650M-parameter language model, so it needs jax and a converted checkpoint:
 ``pip install 'nudgeMPNN[esm]'``. It has no measured weight. :mod:`nudgempnn.esm`
 is not imported here, so importing this package does not pull in jax.
