@@ -8,3 +8,8 @@ dist/
 .venv/
 venv/
 .DS_Store
+
+# Local validation runs and their data: the suite and its results live on
+# disk and on the clusters, not in the repository.
+data/
+validation/
