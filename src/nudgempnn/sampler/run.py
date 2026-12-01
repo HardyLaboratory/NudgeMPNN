@@ -22,6 +22,10 @@ from ..motifs import build_motif_arrays, resolve_motifs
 from ..structure import read_pdb
 from .install import (apply_band_bias, apply_composition_bias, design_sequence,
                       make_mpnn_model)
+# Imported for its dependencies, not its name: sampling always needs haiku and
+# ColabDesign, and failing here lets `nudgempnn sample` turn the ImportError
+# into the install hint rather than a traceback from halfway through a run.
+from .model import mk_biased_mpnn_model  # noqa: F401
 
 
 def run_sample(args, axes, motif_weights, targets) -> int:
