@@ -219,10 +219,23 @@ def test_the_converter_does_not_shadow_fair_esm():
                     reason="set NUDGEMPNN_ESM2_DIR to a converted ESM-2 to run")
 def test_a_real_profile_is_centred_floored_and_the_right_shape():
     pytest.importorskip("jax")
-    from nudgempnn.esm import esm_profile
+    from nudgempnn.esm import DEFAULT_MODEL, esm_profile
+    from nudgempnn.esm.weights import weights_paths
+
+    # The directory may hold a model other than the 650M default -- the small
+    # one is what a cross-environment check converts -- so honour the same
+    # NUDGEMPNN_ESM2_TEST_MODEL that tests/cross_env_check.py reads, and skip
+    # on the weights actually being absent rather than on the variable being
+    # unset. Gating on the directory alone turned a missing checkpoint into a
+    # failure.
+    model = os.environ.get("NUDGEMPNN_ESM2_TEST_MODEL", DEFAULT_MODEL)
+    paths = weights_paths(model, None)
+    npz = paths[0] if isinstance(paths, (tuple, list)) else paths
+    if not os.path.isfile(npz):
+        pytest.skip(f"{model} is not converted at {npz}")
 
     seq = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ"
-    profile = esm_profile(seq, mode="unmasked")
+    profile = esm_profile(seq, model_name=model, mode="unmasked")
 
     assert profile.shape == (len(seq), 20)
     assert profile.min() >= LOGP_FLOOR
