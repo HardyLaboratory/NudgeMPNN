@@ -2,6 +2,8 @@
 
 import importlib
 import pkgutil
+import subprocess
+import sys
 
 import nudgempnn
 
@@ -35,3 +37,19 @@ def test_jax_is_optional_for_the_kernels():
 def test_version_is_set():
     assert nudgempnn.__version__
     assert nudgempnn.__version__.count(".") == 2
+
+
+def test_the_sampler_helpers_import_without_haiku():
+    """``design_sequence`` reads a prepped model's ``S`` with numpy and nothing
+    else, so a caller holding only the esm extra must be able to reach it. The
+    patched decode loop is the part that needs haiku, and it is imported on
+    demand instead."""
+    code = (
+        "import sys;"
+        "from nudgempnn.sampler import design_sequence;"
+        "print(','.join(m for m in ('haiku', 'colabdesign') if m in sys.modules))"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                          text=True)
+    assert done.returncode == 0, done.stderr
+    assert not done.stdout.strip(), f"importing it pulled in {done.stdout.strip()}"

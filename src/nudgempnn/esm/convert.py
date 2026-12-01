@@ -236,10 +236,17 @@ def main(argv=None):
                     help="override TORCH_HOME for the checkpoint download cache")
     args = ap.parse_args(argv)
 
-    # Allow running from the repo root without installing the package.
-    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if repo_root not in sys.path:
-        sys.path.insert(0, repo_root)
+    # Allow running from a checkout without installing the package: what has to
+    # be importable is `nudgempnn`, so the directory to add is the one holding
+    # it. Appended rather than inserted, and never the package's own directory,
+    # because that holds a subpackage called `esm`: in front of sys.path it
+    # shadows fair-esm's top-level `esm`, and the relative imports in this
+    # package's esm/ then escape it, which is the one import this command
+    # cannot do without.
+    package_parent = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    if package_parent not in sys.path:
+        sys.path.append(package_parent)
 
     convert(args.model, args.out_dir, args.torch_hub_dir)
 

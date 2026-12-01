@@ -172,16 +172,70 @@ def test_mot_is_still_skipped_and_esm_still_appended():
     assert [a.name for a in axes] == ["hyd", "esm"]
 
 
+def test_the_converter_does_not_shadow_fair_esm():
+    """``convert`` puts the directory holding ``nudgempnn`` on sys.path, not the
+    package's own directory.
+
+    The package directory holds a subpackage called ``esm``. At the front of
+    sys.path it shadows fair-esm, whose top-level name is also ``esm``, and
+    then ``from ..alphabet import`` in this package's esm/ escapes its package.
+    The converter is the one command that cannot run without fair-esm, so the
+    shadowing broke the only thing it does.
+    """
+    import sys
+
+    from nudgempnn.esm import convert as convert_mod
+
+    package_dir = os.path.dirname(os.path.dirname(
+        os.path.abspath(convert_mod.__file__)))
+    assert os.path.basename(package_dir) == "nudgempnn"
+    assert os.path.isdir(os.path.join(package_dir, "esm")), (
+        "the shadowing this guards against depends on esm/ living here")
+
+    # The real conversion downloads a checkpoint, so it is stubbed out; the
+    # sys.path edit happens before it and is the only thing under test.
+    calls = []
+    original = convert_mod.convert
+    before = list(sys.path)
+    convert_mod.convert = lambda *a, **k: calls.append(a)
+    try:
+        convert_mod.main(["--model", "esm2_t6_8M_UR50D", "--out-dir", "/tmp/unused"])
+        added = [p for p in sys.path if p not in before]
+    finally:
+        convert_mod.convert = original
+        sys.path[:] = before
+
+    assert calls, "main did not reach the conversion"
+    assert package_dir not in added, (
+        f"the converter put {package_dir} on sys.path, which shadows fair-esm")
+    for path in added:
+        assert not os.path.isdir(os.path.join(path, "esm")), (
+            f"{path} holds an esm/ directory and would shadow fair-esm")
+
+
 # --- the one test that needs the weights ------------------------------------
 
 @pytest.mark.skipif(not os.environ.get("NUDGEMPNN_ESM2_DIR"),
                     reason="set NUDGEMPNN_ESM2_DIR to a converted ESM-2 to run")
 def test_a_real_profile_is_centred_floored_and_the_right_shape():
     pytest.importorskip("jax")
-    from nudgempnn.esm import esm_profile
+    from nudgempnn.esm import DEFAULT_MODEL, esm_profile
+    from nudgempnn.esm.weights import weights_paths
+
+    # The directory may hold a model other than the 650M default -- the small
+    # one is what a cross-environment check converts -- so honour the same
+    # NUDGEMPNN_ESM2_TEST_MODEL that tests/cross_env_check.py reads, and skip
+    # on the weights actually being absent rather than on the variable being
+    # unset. Gating on the directory alone turned a missing checkpoint into a
+    # failure.
+    model = os.environ.get("NUDGEMPNN_ESM2_TEST_MODEL", DEFAULT_MODEL)
+    paths = weights_paths(model, None)
+    npz = paths[0] if isinstance(paths, (tuple, list)) else paths
+    if not os.path.isfile(npz):
+        pytest.skip(f"{model} is not converted at {npz}")
 
     seq = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ"
-    profile = esm_profile(seq, mode="unmasked")
+    profile = esm_profile(seq, model_name=model, mode="unmasked")
 
     assert profile.shape == (len(seq), 20)
     assert profile.min() >= LOGP_FLOOR
