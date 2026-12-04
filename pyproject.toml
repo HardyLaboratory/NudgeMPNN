@@ -41,8 +41,8 @@ test = ["pytest>=7"]
 nudgempnn = "nudgempnn.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/ben-silke/nudgeMPNN"
-Issues = "https://github.com/ben-silke/nudgeMPNN/issues"
+Homepage = "https://github.com/HardyLaboratory/nudgeMPNN"
+Issues = "https://github.com/HardyLaboratory/nudgeMPNN/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
