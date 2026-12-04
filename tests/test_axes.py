@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from nudgempnn.alphabet import RESTYPES
-from nudgempnn.axes import (MEASURED_CHARGE_BAND, MEASURED_WEIGHTS,
+from nudgempnn.axes import (MEASURED_CHARGE_BAND, MEASURED_WEIGHTS, PROFILE_TERMS,
                             SAMPLER_TERMS, STATIC_TERMS, BiasAxis,
                             axes_for_terms, build_bias_matrix, describe,
                             is_running_band, term_axis)
@@ -23,12 +23,14 @@ def weights(exposure, interface=None):
 def test_measured_weights_are_the_validated_ones():
     """The weights each term was validated at, against the same shared control
     decode of the same 624 backbones."""
-    assert MEASURED_WEIGHTS == {"hyd": 3.0, "ox": 3.0, "chg": 1.0, "mot": 2.0}
+    assert MEASURED_WEIGHTS == {"hyd": 3.0, "ox": 3.0, "chg": 1.0, "mot": 2.0,
+                                "esm": 0.3}
     assert MEASURED_CHARGE_BAND == (-2.0, 2.0)
 
 
 def test_the_tiers_partition_the_terms():
-    assert set(STATIC_TERMS) | set(SAMPLER_TERMS) == set(MEASURED_WEIGHTS)
+    assert (set(STATIC_TERMS) | set(SAMPLER_TERMS) | set(PROFILE_TERMS)
+            == set(MEASURED_WEIGHTS))
     assert not set(STATIC_TERMS) & set(SAMPLER_TERMS)
 
 

@@ -19,10 +19,10 @@ from nudgempnn.esm import LOGP_FLOOR, centre, esm_axis, onehot
 
 # --- the term's place in the table ------------------------------------------
 
-def test_esm_is_a_known_term_but_carries_no_measured_weight():
+def test_esm_is_a_known_term_with_a_measured_weight():
     assert "esm" in TERMS
     assert "esm" in PROFILE_TERMS
-    assert "esm" not in MEASURED_WEIGHTS
+    assert MEASURED_WEIGHTS["esm"] == 0.3
 
 
 def test_esm_exports_like_a_static_term():
@@ -138,14 +138,20 @@ def test_describe_names_the_esm_axis():
 
 # --- the public entry point -------------------------------------------------
 
-def test_axes_for_terms_demands_an_explicit_esm_weight():
-    with pytest.raises(ValueError, match="no measured weight"):
-        axes_for_terms(["hyd", "esm"])
+def test_axes_for_terms_uses_the_measured_esm_weight_unless_overridden():
+    profile = np.zeros((3, 20), np.float32)
+    axes = axes_for_terms(["esm"], esm_kwargs={"profile": profile})
+    assert axes[0].weight == 0.3
+    explicit = axes_for_terms(["esm"], weights={"esm": 1.0},
+                              esm_kwargs={"profile": profile})
+    assert explicit[0].weight == 1.0
 
 
 def test_axes_for_terms_demands_a_sequence_for_a_weighted_esm():
     with pytest.raises(ValueError, match="needs esm_sequence"):
         axes_for_terms(["esm"], weights={"esm": 1.0})
+    with pytest.raises(ValueError, match="needs esm_sequence"):
+        axes_for_terms(["esm"])             # the measured 0.3 is not zero
 
 
 def test_axes_for_terms_at_esm_weight_zero_needs_no_sequence():

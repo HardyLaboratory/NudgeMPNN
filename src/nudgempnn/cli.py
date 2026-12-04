@@ -113,11 +113,6 @@ def _resolve(args):
 
     esm_sequence, esm_kwargs = None, {}
     if "esm" in args.terms:
-        if "esm" not in overrides:
-            raise SystemExit(
-                "--terms esm needs a weight: it was not in the screen the other "
-                "four terms were scored on, so there is no measured default.\n"
-                "Pass one, e.g. --weight esm=1.0")
         # The profile is conditioned on the sequence the backbone arrives with,
         # which is in the file we are about to read anyway.
         from .structure import read_pdb
@@ -145,13 +140,10 @@ def _resolve(args):
 
 
 def cmd_terms(args) -> int:
-    print("The four measured terms, and the weight each was validated at,")
-    print("plus one unmeasured term you must weight yourself.\n")
+    print("The terms, and the weight each was measured at.\n")
     print(f"{'term':<6}{'weight':<11}what it does")
     for term in TERMS:
-        weight = MEASURED_WEIGHTS.get(term)
-        shown = f"{weight:<11.3g}" if weight is not None else f"{'unmeasured':<11}"
-        print(f"{term:<6}{shown}{TERM_NOTES[term]}")
+        print(f"{term:<6}{MEASURED_WEIGHTS[term]:<11.3g}{TERM_NOTES[term]}")
     print()
     print("Static matrix, works with any ProteinMPNN today:")
     print("  " + ", ".join(STATIC_TERMS))
@@ -160,7 +152,7 @@ def cmd_terms(args) -> int:
     print("  " + ", ".join(SAMPLER_TERMS))
     print("A profile fixed before decoding, so it exports like the static")
     print("terms, but read off a language model (pip install 'nudgeMPNN[esm]'")
-    print("plus converted weights, and no measured weight -- set one):")
+    print("plus converted weights):")
     print("  " + ", ".join(PROFILE_TERMS))
     print()
     print("The best measured pair is hyd + mot: 1.987 against 2.035 for all")
