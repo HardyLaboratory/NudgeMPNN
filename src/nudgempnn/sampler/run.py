@@ -1,7 +1,7 @@
 """``nudgempnn sample`` — run ProteinMPNN with all four terms on one backbone.
 
-The design chain is named **last** in ``prep_inputs``, because everything in
-:mod:`nudgempnn.sampler.install` reads it off the end of the concatenation, and
+The chains go to ``prep_inputs`` in the PDB's own order, whichever one is
+designed: :mod:`nudgempnn.sampler.install` finds the design chain by its ID, and
 the target chains go in ``fix_pos`` so they are not redesigned.
 
 ``--seed`` goes to **both** models, so the nudged and control decodes draw the
@@ -36,6 +36,8 @@ def run_sample(args, axes, motif_weights, targets) -> int:
         targets = [c for c in structure.chain_ids if c != design]
     targets = list(targets)
     design_len = len(structure.chain(design))
+    chains = [c for c in structure.chain_ids if c == design or c in targets]
+    design_index = chains.index(design)
 
     motif_arrays = build_motif_arrays(resolve_motifs(motif_weights)) \
         if motif_weights else None
@@ -43,18 +45,18 @@ def run_sample(args, axes, motif_weights, targets) -> int:
     model = make_mpnn_model(axes=axes, motif_arrays=motif_arrays, seed=seed)
     model.prep_inputs(
         pdb_filename=args.pdb,
-        chain=",".join([*targets, design]),
+        chain=",".join(chains),
         fix_pos=",".join(targets) or None,
         rm_aa=getattr(args, "rm_aa", None) or None,
     )
 
     delta = apply_composition_bias(
-        model, axes, design_len,
+        model, axes, design,
         temperature=args.mask_temperature,
         surface_cutoff=args.surface_cutoff,
         interface_cutoff=args.interface_cutoff)
     band = apply_band_bias(
-        model, axes, design_len,
+        model, axes, design,
         temperature=args.mask_temperature,
         surface_cutoff=args.surface_cutoff,
         interface_cutoff=args.interface_cutoff)
@@ -70,11 +72,11 @@ def run_sample(args, axes, motif_weights, targets) -> int:
               f"   motif kernel: "
               f"{'installed' if motif_arrays is not None else 'none'}",
               file=sys.stderr)
-        print(f"  arrived at: {design_sequence(model, design_len)}",
+        print(f"  arrived at: {design_sequence(model, design)}",
               file=sys.stderr)
 
     out = model.sample_parallel(batch=args.num, temperature=args.temperature)
-    sequences = _designed_sequences(out, design_len)
+    sequences = _designed_sequences(out, design_index)
 
     records = [("nudged", s) for s in sequences]
 
@@ -82,14 +84,14 @@ def run_sample(args, axes, motif_weights, targets) -> int:
         control = make_mpnn_model(axes=(), motif_arrays=None, seed=seed)
         control.prep_inputs(
             pdb_filename=args.pdb,
-            chain=",".join([*targets, design]),
+            chain=",".join(chains),
             fix_pos=",".join(targets) or None,
             rm_aa=getattr(args, "rm_aa", None) or None,
         )
         out_c = control.sample_parallel(batch=args.num,
                                         temperature=args.temperature)
         records += [("control", s)
-                    for s in _designed_sequences(out_c, design_len)]
+                    for s in _designed_sequences(out_c, design_index)]
 
     _report(records, args.ph)
 
@@ -103,17 +105,18 @@ def run_sample(args, axes, motif_weights, targets) -> int:
     return 0
 
 
-def _designed_sequences(out, design_len: int) -> list:
+def _designed_sequences(out, design_index: int) -> list:
     """The designed chain out of a ``sample_parallel`` result.
 
-    ColabDesign returns a ``seq`` list of whole-complex sequences, so the
-    designed chain is the last ``design_len`` characters.
+    ColabDesign returns a ``seq`` list of whole-complex sequences with the
+    chains joined by ``/`` in ``prep_inputs`` order, so the designed chain is
+    the ``design_index``-th field.
     """
     seqs = out.get("seq") if isinstance(out, dict) else None
     if seqs is None:
         raise KeyError(
             f"no 'seq' in the sample output; got {sorted(out) if isinstance(out, dict) else type(out)}")
-    return [str(s)[-design_len:] for s in np.atleast_1d(seqs)]
+    return [str(s).split("/")[design_index] for s in np.atleast_1d(seqs)]
 
 
 def _report(records, ph: float) -> None:

@@ -176,7 +176,7 @@ def band_specs(
     axes,
     weights: dict,
     total_length: int,
-    design_start: int,
+    design_positions,
     fix_pos=None,
 ) -> list:
     """One :func:`nudgempnn.band.build_band_arrays` description per running band.
@@ -191,22 +191,25 @@ def band_specs(
         axes: the full axis list; anything that is not a running band is ignored.
         weights: mask weights for the designed chain.
         total_length: residues in the whole complex, as the sampler sees it.
-        design_start: index of the designed chain's first residue in that
-            concatenation.
+        design_positions: indices of the designed chain's residues in that
+            concatenation, in chain order. The chain can sit anywhere in it.
         fix_pos: positions whose residue is pinned, in whole-complex indices.
     """
     bands = [a for a in axes if a.weight and is_running_band(a)]
     if not bands:
         return []
 
-    design_len = int(np.asarray(weights["exposure"]).shape[0])
-    stop = design_start + design_len
+    design_positions = np.asarray(design_positions, dtype=np.int32)
+    if design_positions.shape[0] != np.asarray(weights["exposure"]).shape[0]:
+        raise ValueError(
+            f"{design_positions.shape[0]} design positions for a mask of "
+            f"{np.asarray(weights['exposure']).shape[0]} residues")
     specs = []
     for axis in bands:
         member = np.zeros(total_length, np.float32)
-        member[design_start:stop] = 1.0
+        member[design_positions] = 1.0
         mask = np.zeros(total_length, np.float32)
-        mask[design_start:stop] = mask_vector(axis.mask, weights)
+        mask[design_positions] = mask_vector(axis.mask, weights)
         if fix_pos is not None and len(np.asarray(fix_pos)) > 0:
             mask[np.asarray(fix_pos, dtype=np.int32)] = 0.0
         specs.append({

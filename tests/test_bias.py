@@ -1,6 +1,7 @@
 """Backbone to matrix, end to end."""
 
 import numpy as np
+import pytest
 
 from nudgempnn.alphabet import RESTYPES
 from nudgempnn.axes import axes_for_terms, term_axis
@@ -107,7 +108,8 @@ def test_band_specs_run_over_the_whole_complex(complex_pdb):
     structure = read_pdb(complex_pdb)
     weights = mask_weights_for_chain(structure, "A", ["B"])
     axes = [term_axis("chg", 1.0)]
-    specs = band_specs(axes, weights, total_length=43, design_start=21)
+    specs = band_specs(axes, weights, total_length=43,
+                       design_positions=np.arange(21, 43))
     assert len(specs) == 1
     spec = specs[0]
     assert spec["member"].shape == (43,)
@@ -121,7 +123,7 @@ def test_band_specs_drop_fixed_positions_from_the_push(complex_pdb):
     structure = read_pdb(complex_pdb)
     weights = mask_weights_for_chain(structure, "A", ["B"])
     specs = band_specs([term_axis("chg", 1.0)], weights, total_length=43,
-                       design_start=21, fix_pos=np.arange(21))
+                       design_positions=np.arange(21, 43), fix_pos=np.arange(21))
     assert specs[0]["mask"][:21].sum() == 0.0
 
 
@@ -140,3 +142,38 @@ def test_sequence_report_measures_all_four_quantities():
     assert r["glycosylation"] == 1        # N-G-T
     assert isinstance(r["net_charge_e"], float)
     assert 0.0 < r["isoelectric_point"] < 14.0
+
+
+class _PreppedModel:
+    """The slice of a prepped ColabDesign model the installers read."""
+
+    def __init__(self, chains, lengths, fix=()):
+        rng = np.random.default_rng(0)
+        n = sum(lengths)
+        self.pdb = {"idx": {"chain": np.array(
+            [c for c, k in zip(chains, lengths) for _ in range(k)])}}
+        self._inputs = {"X": rng.normal(scale=6.0, size=(n, 4, 3)),
+                        "S": rng.integers(0, 20, n),
+                        "bias": np.zeros((n, 20)),
+                        "fix_pos": np.asarray(fix, dtype=np.int32)}
+
+
+def test_the_design_chain_can_be_first_middle_or_last():
+    from nudgempnn.sampler import design_positions
+
+    model = _PreppedModel("ABC", [5, 7, 3])
+    assert list(design_positions(model, "A")) == list(range(0, 5))
+    assert list(design_positions(model, "B")) == list(range(5, 12))
+    assert list(design_positions(model, "C")) == list(range(12, 15))
+    with pytest.raises(ValueError, match="chain 'Z'"):
+        design_positions(model, "Z")
+
+
+def test_the_bias_lands_on_the_named_chain_wherever_it_sits():
+    from nudgempnn.sampler import apply_composition_bias
+
+    model = _PreppedModel("AB", [9, 6])
+    delta = apply_composition_bias(model, axes_for_terms(["hyd"]), "A")
+    assert delta.any(axis=1)[:9].any(), "chain A, first in the model, is biased"
+    assert not delta[9:].any(), "chain B is untouched"
+    assert np.array_equal(model._inputs["bias"], delta)
