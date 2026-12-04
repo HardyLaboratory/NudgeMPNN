@@ -2,9 +2,10 @@
 
 NudgeMPNN is a developability bias for binder design using [ProteinMPNN](https://github.com/dauparas/ProteinMPNN).
 
-NudgeMPNN provides four developability terms to bias ProteinMPNN's output logits: surface
+NudgeMPNN provides five developability terms to bias ProteinMPNN's output logits: surface
 hydrophobicity away from the interface (`hyd`), oxidation-prone exposed methionine
-and tryptophan (`ox`), a net-charge band (`chg`), and sequence-liability motifs (`mot`).
+and tryptophan (`ox`), a net-charge band (`chg`), sequence-liability motifs (`mot`), 
+and sequence naturalness according to ESM-2 (`esm`).
 The first two export as a bias
 matrix that official ProteinMPNN reads through --bias_by_res_jsonl; the other
 two are measured on the sequence while it is being decoded and run inside a
@@ -17,8 +18,6 @@ patched decode loop.
 | `chg` | net charge outside -2 to +2 e | 1.0 logit units | needs the sampler |
 | `mot` | `NG`/`NS`/`NT`, `DG`/`DP`, and `N`-X-`S`/`T` sequons | 2.0 logit units | needs the sampler |
 | `esm` | what ESM-2 prefers at each position | 0.3 logit units | needs the esm extra |
-
-
 
 
 ## Installation
