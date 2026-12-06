@@ -161,6 +161,7 @@ package, and your own profile has no tested weight.
 pip install nudgeMPNN                 # the bias file: numpy only
 pip install 'nudgeMPNN[sampler]'      # adds the patched sampler: jax, dm-haiku
 pip install 'nudgeMPNN[esm]'          # adds the esm term: jax
+pip install 'nudgeMPNN[esm-convert]'  # the weight converter: torch, fair-esm
 ```
 
 The patched sampler also needs ColabDesign, which has no PyPI release:
@@ -168,6 +169,16 @@ The patched sampler also needs ColabDesign, which has no PyPI release:
 ```bash
 pip install git+https://github.com/sokrypton/ColabDesign.git
 ```
+
+The esm term is two environments, on purpose:
+
+- `esm`: use wherever designs run, every time you write a bias file with esm.
+- `esm-convert`: use once, wherever torch lives, to convert the published
+  checkpoint.
+
+A design container ships jax and no torch, which is why the converter stands
+apart. `tests/cross_env_check.py` holds the jax port to the torch model across
+the two.
 
 Python 3.9 or newer. The bias file runs on numpy alone, with no JAX,
 ColabDesign, PyRosetta or GPU anywhere in the path.

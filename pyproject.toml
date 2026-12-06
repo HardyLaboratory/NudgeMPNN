@@ -28,12 +28,14 @@ dependencies = ["numpy>=1.21"]
 # The patched decode loop. ColabDesign has no PyPI release, so it is
 # installed separately; see the README.
 sampler = ["jax>=0.4.14", "dm-haiku>=0.0.10"]
-# The ESM-2 profile. jax only -- no haiku and no ColabDesign: the
-# transformer is a plain-jax port. The weights are converted once, separately.
+# The ESM-2 profile. Use wherever designs run, every time you write a bias file
+# with esm. jax only -- no haiku and no ColabDesign: the transformer is a
+# plain-jax port. The weights are converted once, separately.
 esm = ["jax>=0.4.14"]
-# Only for `python -m nudgempnn.esm.convert`, which reads the published
-# checkpoint once and writes the .npz this package loads. Never needed at bias
-# time, and deliberately not implied by `esm`.
+# The weight converter. Use once, wherever torch lives, to convert the published
+# checkpoint. `python -m nudgempnn.esm.convert` writes the .npz this package
+# loads. Never needed at bias time, and deliberately not implied by `esm`: a
+# design container ships jax and no torch.
 esm-convert = ["torch>=2.0", "fair-esm>=2.0.0"]
 test = ["pytest>=7"]
 
