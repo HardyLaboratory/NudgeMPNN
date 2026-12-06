@@ -33,6 +33,11 @@ from .properties import (aggregate_value, mask_vector, property_vector,
 #: ``chg`` net charge, running band (-2, +2) e, ``non_interface``
 #: ``mot`` liability motifs, decode-time kernel, all three classes
 #: ``esm`` ESM-2 masked-marginal profile, static matrix
+#:
+#: ``esm`` was measured apart from the other four. It was tested at 1.0 and at
+#: 0.3: 1.0 failed its rule, 0.3 cleared it, and a second run named 0.3 in
+#: advance and read it on fresh backbones. Use it alone -- stacked with ``ox``
+#: it lifts exposed M/W by 0.191 against the 0.127 margin ``ox`` holds.
 MEASURED_WEIGHTS = {"hyd": 3.0, "ox": 3.0, "chg": 1.0, "mot": 2.0, "esm": 0.3}
 
 #: The measured band on the binder's net charge, in elementary charges.
