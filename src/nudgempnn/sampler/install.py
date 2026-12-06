@@ -1,9 +1,8 @@
 """Install the bias on a prepped ColabDesign ProteinMPNN model.
 
-Everything here assumes the **designed chain is last** in the concatenation.
-ColabDesign orders chains as they are named in ``prep_inputs(chain=...)``, so
-:func:`nudgempnn.sampler.run.run_sample` names the target chains first. Keep to
-that if you call these directly.
+The designed chain is named by its chain ID (``design_chain``) and looked up in
+the prepped model, so it can sit anywhere in ``prep_inputs(chain=...)``: first,
+last or in between.
 
 Two traps, both of which fail silently if ignored.
 
@@ -29,15 +28,24 @@ from ..geometry import (INTERFACE_CUTOFF, MASK_TEMPERATURE, SURFACE_CUTOFF,
                         position_weights)
 
 
-def _design_len(mpnn_model, design_len=None) -> int:
-    if design_len is not None:
-        return int(design_len)
-    return int(np.asarray(mpnn_model._lengths)[-1])
+def design_positions(mpnn_model, design_chain: str) -> np.ndarray:
+    """Row indices of ``design_chain`` in a prepped model's whole-complex arrays.
+
+    ColabDesign keeps each residue's chain ID in ``pdb["idx"]["chain"]``, so this
+    does not depend on where the chain sits in ``prep_inputs(chain=...)``.
+    """
+    chains = np.asarray(mpnn_model.pdb["idx"]["chain"])
+    positions = np.flatnonzero(chains == design_chain)
+    if positions.size == 0:
+        raise ValueError(
+            f"chain {design_chain!r} is not in the prepped model, which has "
+            f"{sorted(set(chains.tolist()))}; name it in prep_inputs(chain=...)")
+    return positions
 
 
 def backbone_weights(
     mpnn_model,
-    design_len: int | None = None,
+    design_chain: str,
     temperature: float = MASK_TEMPERATURE,
     surface_cutoff: float = SURFACE_CUTOFF,
     interface_cutoff: float = INTERFACE_CUTOFF,
@@ -48,38 +56,38 @@ def backbone_weights(
     all the geometry the masks need.
     """
     X = np.asarray(mpnn_model._inputs["X"], dtype=np.float32)
-    design_len = _design_len(mpnn_model, design_len)
+    design = design_positions(mpnn_model, design_chain)
+    target = np.setdiff1d(np.arange(X.shape[0]), design)
     n, ca, c = X[:, 0], X[:, 1], X[:, 2]
-    target_len = X.shape[0] - design_len
-    if target_len > 0:
+    if target.size > 0:
         weights = position_weights(
-            n[-design_len:], ca[-design_len:], c[-design_len:],
-            n[:target_len], ca[:target_len], c[:target_len],
+            n[design], ca[design], c[design],
+            n[target], ca[target], c[target],
             temperature=temperature, surface_cutoff=surface_cutoff,
             interface_cutoff=interface_cutoff)
     else:
         weights = position_weights(
-            n, ca, c, temperature=temperature, surface_cutoff=surface_cutoff,
-            interface_cutoff=interface_cutoff)
+            n[design], ca[design], c[design], temperature=temperature,
+            surface_cutoff=surface_cutoff, interface_cutoff=interface_cutoff)
     return {k: np.asarray(v, dtype=np.float32) for k, v in weights.items()}
 
 
-def design_sequence(mpnn_model, design_len: int | None = None) -> str:
+def design_sequence(mpnn_model, design_chain: str) -> str:
     """The designed chain's sequence as the prepped model arrives with it.
 
     ``_inputs["S"]`` is in AlphaFold order at this point — ``_aa_convert``
     translates to ProteinMPNN's order only when the sampler runs — so
     :data:`nudgempnn.alphabet.RESTYPES` indexes it directly.
     """
-    design_len = _design_len(mpnn_model, design_len)
-    S = np.asarray(mpnn_model._inputs["S"], dtype=np.int32)[-design_len:]
+    S = np.asarray(mpnn_model._inputs["S"], dtype=np.int32)[
+        design_positions(mpnn_model, design_chain)]
     return "".join(RESTYPES[i] for i in np.clip(S, 0, 19))
 
 
 def apply_composition_bias(
     mpnn_model,
     axes,
-    design_len: int | None = None,
+    design_chain: str,
     temperature: float = MASK_TEMPERATURE,
     surface_cutoff: float = SURFACE_CUTOFF,
     interface_cutoff: float = INTERFACE_CUTOFF,
@@ -102,15 +110,15 @@ def apply_composition_bias(
         return None
 
     L = int(np.asarray(mpnn_model._inputs["X"]).shape[0])
-    design_len = _design_len(mpnn_model, design_len)
+    design = design_positions(mpnn_model, design_chain)
 
-    weights = backbone_weights(mpnn_model, design_len, temperature,
+    weights = backbone_weights(mpnn_model, design_chain, temperature,
                                surface_cutoff, interface_cutoff)
-    S = np.asarray(mpnn_model._inputs["S"], dtype=np.int32)[-design_len:]
+    S = np.asarray(mpnn_model._inputs["S"], dtype=np.int32)[design]
     reference = np.eye(21, dtype=np.float32)[np.clip(S, 0, 20)][:, :20]
 
     delta = np.zeros((L, 20), dtype=np.float32)
-    delta[-design_len:] = build_bias_matrix(static, weights, reference)
+    delta[design] = build_bias_matrix(static, weights, reference)
 
     fix_pos = mpnn_model._inputs.get("fix_pos")
     if fix_pos is not None and len(np.asarray(fix_pos)) > 0:
@@ -127,7 +135,7 @@ def apply_composition_bias(
 def apply_band_bias(
     mpnn_model,
     axes,
-    design_len: int | None = None,
+    design_chain: str,
     temperature: float = MASK_TEMPERATURE,
     surface_cutoff: float = SURFACE_CUTOFF,
     interface_cutoff: float = INTERFACE_CUTOFF,
@@ -150,12 +158,12 @@ def apply_band_bias(
             "nudgempnn.sampler.make_mpnn_model(axes=axes, ...)")
 
     L = int(np.asarray(mpnn_model._inputs["X"]).shape[0])
-    design_len = _design_len(mpnn_model, design_len)
-    weights = backbone_weights(mpnn_model, design_len, temperature,
+    weights = backbone_weights(mpnn_model, design_chain, temperature,
                                surface_cutoff, interface_cutoff)
 
     specs = band_specs(axes, weights, total_length=L,
-                       design_start=L - design_len,
+                       design_positions=design_positions(mpnn_model,
+                                                         design_chain),
                        fix_pos=mpnn_model._inputs.get("fix_pos"))
     arrays = build_band_arrays(specs)
     if arrays is None:

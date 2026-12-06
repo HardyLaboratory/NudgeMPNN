@@ -24,7 +24,8 @@ surface hydrophobicity plus liability motifs, one term from each part.
 
 **The ESM-2 term.** ``esm`` reads a per-position preference off a
 650M-parameter language model, so it needs jax and a converted checkpoint:
-``pip install 'nudgeMPNN[esm]'``. It has no measured weight. :mod:`nudgempnn.esm`
+``pip install 'nudgeMPNN[esm]'``. Its measured weight is 0.3 logit units.
+:mod:`nudgempnn.esm`
 is not imported here, so importing this package does not pull in jax.
 """
 

@@ -13,12 +13,14 @@ installed package, so no model weights are redistributed.
 from __future__ import annotations
 
 from .install import (apply_band_bias, apply_composition_bias,
-                      backbone_weights, design_sequence, make_mpnn_model)
+                      backbone_weights, design_positions, design_sequence,
+                      make_mpnn_model)
 
 __all__ = [
     "apply_band_bias",
     "apply_composition_bias",
     "backbone_weights",
+    "design_positions",
     "design_sequence",
     "make_mpnn_model",
     "mk_biased_mpnn_model",

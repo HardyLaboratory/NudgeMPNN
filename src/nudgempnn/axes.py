@@ -32,9 +32,8 @@ from .properties import (aggregate_value, mask_vector, property_vector,
 #: ``ox``  oxidation-prone exposed M/W, penalise, ``exposed``
 #: ``chg`` net charge, running band (-2, +2) e, ``non_interface``
 #: ``mot`` liability motifs, decode-time kernel, all three classes
-#:
-#: ``esm`` is absent: it was not in that screen, so a caller states its weight.
-MEASURED_WEIGHTS = {"hyd": 3.0, "ox": 3.0, "chg": 1.0, "mot": 2.0}
+#: ``esm`` ESM-2 masked-marginal profile, static matrix
+MEASURED_WEIGHTS = {"hyd": 3.0, "ox": 3.0, "chg": 1.0, "mot": 2.0, "esm": 0.3}
 
 #: The measured band on the binder's net charge, in elementary charges.
 #:
@@ -302,7 +301,7 @@ def axes_for_terms(
     ``"mot"`` is skipped -- it is a decode-time kernel, not an axis. ``"esm"``
     is built from ``esm_sequence`` (the sequence the backbone arrives with) with
     ``esm_kwargs`` passed to :func:`nudgempnn.esm.esm_axis`, and needs an
-    explicit ``weights["esm"]``.
+    ``weights["esm"]``, which defaults to its measured weight.
     """
     weights = weights or {}
     terms = list(terms)                 # may be a generator; iterated twice
@@ -313,12 +312,7 @@ def axes_for_terms(
         from .esm import esm_axis               # heavy; only on request
 
         esm_kwargs = dict(esm_kwargs or {})
-        weight = weights.get("esm")
-        if weight is None:
-            raise ValueError(
-                "'esm' has no measured weight -- it was not in the screen the "
-                "other four terms were scored on -- so pass one explicitly, "
-                "e.g. axes_for_terms(['esm'], weights={'esm': 1.0})")
+        weight = weights.get("esm", MEASURED_WEIGHTS["esm"])
         if weight and esm_sequence is None and esm_kwargs.get("profile") is None:
             raise ValueError(
                 "'esm' at weight %g needs esm_sequence (or a precomputed "

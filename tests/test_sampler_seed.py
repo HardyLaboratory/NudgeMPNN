@@ -50,7 +50,11 @@ def _stub_models(monkeypatch, run_mod, design_len=22):
             self.prepped = kwargs
 
         def sample_parallel(self, batch=1, temperature=0.1, **kwargs):
-            return {"seq": ["A" * design_len] * batch}
+            # whole-complex sequences, chains joined by "/" in prep order
+            chains = self.prepped["chain"].split(",")
+            complex_seq = "/".join(
+                "A" * design_len if c == "A" else "B" * 21 for c in chains)
+            return {"seq": [complex_seq] * batch}
 
     def fake_make(axes=(), motif_arrays=None, **kwargs):
         calls.append({"axes": tuple(axes), "motif_arrays": motif_arrays,
@@ -92,3 +96,26 @@ def test_an_args_without_a_seed_still_runs(complex_pdb, monkeypatch):
     del args.seed
     assert run_mod.run_sample(args, axes_for_terms(["hyd"]), {}, None) == 0
     assert [c["seed"] for c in calls] == [None, None]
+
+
+@pytest.mark.parametrize("design", ["A", "B"])
+def test_the_designed_chain_is_found_whichever_chain_it_is(
+        complex_pdb, monkeypatch, design):
+    pytest.importorskip(
+        "colabdesign", reason="run_sample imports the Tier 2 sampler")
+    from nudgempnn.sampler import run as run_mod
+
+    calls = _stub_models(monkeypatch, run_mod)
+    seen = {}
+    monkeypatch.setattr(
+        run_mod, "apply_composition_bias",
+        lambda model, axes, chain, **k: seen.setdefault("chain", chain))
+    out = _sample_args(complex_pdb, design_chain=design, control=False,
+                       out=str(complex_pdb) + ".fa")
+    assert run_mod.run_sample(out, axes_for_terms(["hyd"]), {}, None) == 0
+
+    assert seen["chain"] == design
+    fasta = open(out.out).read().split()
+    letter = "A" if design == "A" else "B"
+    assert all(set(line) == {letter} for line in fasta if not line.startswith(">"))
+    assert len(calls) == 1
