@@ -1,14 +1,16 @@
-"""Load converted ESM-2 weights into the JAX pytree consumed by ``esm2_jax``.
+"""Load converted ESM-2 weights into the pytree :mod:`nudgempnn.esm.model` runs.
 
-The design-time path deliberately has **no torch dependency**: weights are
-produced once by ``tools/convert_esm2_weights.py`` and read back here from a
-flat ``.npz`` plus a ``.json`` sidecar.
+Bias time has **no torch dependency**: :mod:`nudgempnn.esm.convert` produces the
+weights once, and they are read back here from a flat ``.npz`` plus a ``.json``
+sidecar.
 
-Resolution order for the weights directory:
+Resolution order for the weights directory, first hit wins:
 
-1. explicit ``weights_dir`` argument (``the weights_dir argument``)
-2. ``$BINDCRAFT_ESM2_DIR``
-3. ``<repo>/params/esm2_jax``
+1. the ``weights_dir`` argument
+2. ``$NUDGEMPNN_ESM2_DIR``
+3. ``$BINDCRAFT_ESM2_DIR``, so a directory converted under the old name still
+   resolves
+4. ``~/.cache/nudgempnn/esm2``
 
 Caching is two-level, and the reason matters:
 
@@ -35,7 +37,9 @@ from typing import Any
 
 import numpy as np
 
-from .model import ESM2_CONFIGS, ESM2_PARAM_BYTES_F32, ESM2_TOKS
+# vocab.py, not model.py: these are plain data, and importing the JAX port for
+# them would pull in jax before `to_device=False` has a chance to avoid it.
+from .vocab import ESM2_CONFIGS, ESM2_PARAM_BYTES_F32, ESM2_TOKS
 
 #: numpy arrays straight off disk. Immune to clear_mem(); keyed by (path, dtype).
 _HOST_CACHE: dict[Any, dict[str, Any]] = {}
@@ -136,7 +140,8 @@ def load_esm2_params(
 
     Args:
         model_name: e.g. ``esm2_t33_650M_UR50D``.
-        weights_dir: overrides ``$BINDCRAFT_ESM2_DIR`` and the in-tree default.
+        weights_dir: overrides both environment variables and the cache
+            default; see the module docstring for the full order.
         dtype: ``"float32"`` (reference-exact) or ``"bfloat16"`` (roughly half
             the memory; logits drift at the 1e-2 level, which is immaterial for
             a weighted naturalness term but *not* suitable for the parity test).
@@ -178,9 +183,10 @@ def load_esm2_params(
         alphabet = meta.get("alphabet")
         if alphabet is not None and list(alphabet) != list(ESM2_TOKS):
             raise ValueError(
-                f"{json_path}: alphabet does not match esm2_jax.ESM2_TOKS. The "
-                "amino-acid column mapping used by the loss would be wrong. "
-                "Re-run tools/convert_esm2_weights.py with a matching fair-esm."
+                f"{json_path}: alphabet does not match "
+                "nudgempnn.esm.vocab.ESM2_TOKS. The amino-acid column mapping "
+                "would be wrong. Re-run python -m nudgempnn.esm.convert with a "
+                "matching fair-esm."
             )
 
     np_dtype = {"float32": np.float32, "bfloat16": np.float32}[dtype]

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..alphabet import RESTYPES
+from ..alphabet import AF_ALPHABET
 from ..axes import build_bias_matrix, is_running_band
 from ..band import build_band_arrays
 from ..bias import band_specs
@@ -77,11 +77,13 @@ def design_sequence(mpnn_model, design_chain: str) -> str:
 
     ``_inputs["S"]`` is in AlphaFold order at this point — ``_aa_convert``
     translates to ProteinMPNN's order only when the sampler runs — so
-    :data:`nudgempnn.alphabet.RESTYPES` indexes it directly.
+    :data:`nudgempnn.alphabet.AF_ALPHABET` indexes it directly. The 21st column
+    is the unknown residue, which prints as ``X`` rather than as the last amino
+    acid of the alphabet.
     """
     S = np.asarray(mpnn_model._inputs["S"], dtype=np.int32)[
         design_positions(mpnn_model, design_chain)]
-    return "".join(RESTYPES[i] for i in np.clip(S, 0, 19))
+    return "".join(AF_ALPHABET[i] for i in np.clip(S, 0, 20))
 
 
 def apply_composition_bias(

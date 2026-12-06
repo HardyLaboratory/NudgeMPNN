@@ -34,6 +34,34 @@ def test_the_jsonl_schema_is_name_chain_rows(result, tmp_path):
     assert all(len(r) == 21 for r in rows)
 
 
+def test_a_generator_of_results_is_iterated_not_wrapped(result, tmp_path):
+    """The signature takes one result or an iterable of them, and a generator
+    is an iterable. Testing the container for list-or-tuple wrapped the
+    generator itself as a single result, which then had no ``matrix``."""
+    path = tmp_path / "bias.jsonl"
+    assert write_proteinmpnn(path, (r for r in [result])) == 1
+    entry = json.loads(path.read_text().strip())
+    assert len(entry["design"]["A"]) == 22
+
+
+def test_one_result_is_wrapped_whatever_class_it_came_from(result, tmp_path):
+    """A single result is recognised by what it carries, not by its class.
+
+    Reloading :mod:`nudgempnn.bias` in a session rebinds ``BiasResult`` to a new
+    class, and a result built after that is no longer an instance of the one
+    this module imported. Testing the class sent it to the iteration branch and
+    raised ``TypeError`` instead of writing the file.
+    """
+    reloaded = type("BiasResult", (), {})()
+    for field in ("matrix", "structure", "design_chain"):
+        setattr(reloaded, field, getattr(result, field))
+
+    path = tmp_path / "bias.jsonl"
+    assert write_proteinmpnn(path, reloaded) == 1
+    entry = json.loads(path.read_text().strip())
+    assert len(entry["design"]["A"]) == 22
+
+
 def test_every_chain_gets_a_block_so_a_lookup_cannot_keyerror(result, tmp_path):
     """ProteinMPNN indexes the dict for each designed chain, and a missing key
     raises rather than defaulting to zeros."""

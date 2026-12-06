@@ -70,7 +70,10 @@ def write_proteinmpnn(path, results, zero_chains=True) -> int:
     results for the same structure name are merged into one line, so a complex
     with two designed chains is one entry with two blocks.
     """
-    if not isinstance(results, (list, tuple)):
+    # Test for the attribute proteinmpnn_entry reads, not for a type: a
+    # generator is an iterable of results and must not be wrapped, while a
+    # single result reloaded into a new class still must be.
+    if hasattr(results, "matrix"):
         results = [results]
 
     merged: dict = {}

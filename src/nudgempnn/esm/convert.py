@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Convert a fair-esm ESM-2 checkpoint into the pure-JAX layout used by
-``src/design/esm2_jax.py``.
+"""Convert a fair-esm ESM-2 checkpoint into the layout :mod:`nudgempnn.esm.model`
+reads.
 
-Run this **once, outside the BindCraft container**, in an environment that has
-``torch`` and ``fair-esm``. The design-time code never imports either: it only
-reads the ``.npz`` + ``.json`` pair written here.
+Run this **once**, wherever ``torch`` and ``fair-esm`` live. Bias time never
+imports either, and never imports this module: it reads only the ``.npz`` +
+``.json`` pair written here. Nothing here imports jax, so a conversion
+environment needs no JAX either.
 
-    pip install torch fair-esm
-    python -m nudgempnn.esm.convert --model esm2_t33_650M_UR50D --out-dir /path/to/esm2_jax
+    pip install 'nudgeMPNN[esm-convert]'
+    python -m nudgempnn.esm.convert --model esm2_t33_650M_UR50D --out-dir DIR
 
 Output, per model:
 
@@ -21,10 +22,12 @@ Layout notes
 * Per-layer tensors are **stacked** along a new leading axis of size
   ``num_layers``, because the JAX forward pass runs the blocks under
   ``lax.scan``. Stacking here means the loader does no reshaping at all.
-* ``contact_head`` and the ``rot_emb.inv_freq`` buffers are deliberately
-  dropped: contacts are not used by the naturalness loss, and the rotary
-  frequencies are recomputed analytically (they are a pure function of
-  ``head_dim``).
+* ``contact_head`` is dropped: the naturalness term does not use contacts.
+* ``rot_emb.inv_freq`` is **kept**, as ``rotary_inv_freq``. It is a registered
+  buffer, so the released checkpoints carry float16-rounded values and fair-esm
+  runs with those. Recomputing the frequencies from ``head_dim`` is more
+  accurate and reproduces a different model, so the stored values are what
+  travels. See :func:`nudgempnn.esm.model.rotary_tables`.
 """
 
 from __future__ import annotations
@@ -37,6 +40,11 @@ import sys
 
 import numpy as np
 
+# vocab.py, not model.py: the architecture table and the alphabet are plain
+# data, and reaching them through the JAX port would make jax a dependency of a
+# conversion that runs where only torch lives.
+from .vocab import ESM2_CONFIGS, ESM2_TOKS
+
 # Keys we intentionally do not carry over.
 _SKIP_PREFIXES = ("contact_head.",)
 _SKIP_SUFFIXES = ("rot_emb.inv_freq",)
@@ -47,32 +55,19 @@ def _t(x):
     return np.asarray(x.detach().cpu().float().numpy())
 
 
-def _load_esm2_jax():
-    """The in-package JAX port, whose parameter layout this writes."""
-    from . import model
-
-    return model
-
-
 def convert(model_name: str, out_dir: str, torch_hub_dir: str | None = None) -> str:
     try:
         import esm
         import torch  # noqa: F401  # imported for its side effect on esm's loader
     except ImportError as exc:  # pragma: no cover - operator-facing message
         raise SystemExit(
-            "convert_esm2_weights.py needs torch + fair-esm:\n"
-            "    pip install torch fair-esm\n"
+            "nudgempnn.esm.convert needs torch + fair-esm:\n"
+            "    pip install 'nudgeMPNN[esm-convert]'\n"
             f"(import failed: {exc})"
         ) from exc
 
     if torch_hub_dir:
         os.environ["TORCH_HOME"] = torch_hub_dir
-
-    # Load esm2_jax directly from its file rather than as `src.design.esm2_jax`:
-    # importing through the package would execute src/__init__.py, which drags
-    # in pandas/pyrosetta and friends that this offline tool has no need for.
-    esm2_jax = _load_esm2_jax()
-    ESM2_CONFIGS, ESM2_TOKS = esm2_jax.ESM2_CONFIGS, esm2_jax.ESM2_TOKS
 
     if model_name not in ESM2_CONFIGS:
         raise SystemExit(
@@ -87,10 +82,10 @@ def convert(model_name: str, out_dir: str, torch_hub_dir: str | None = None) -> 
     # column index in the loss depends on this list.
     if list(alphabet.all_toks) != list(ESM2_TOKS):
         raise SystemExit(
-            "fair-esm alphabet does not match esm2_jax.ESM2_TOKS.\n"
+            "fair-esm alphabet does not match nudgempnn.esm.vocab.ESM2_TOKS.\n"
             f"  fair-esm: {list(alphabet.all_toks)}\n"
             f"  expected: {list(ESM2_TOKS)}\n"
-            "Update ESM2_TOKS (and re-check the loss mapping) before proceeding."
+            "Update ESM2_TOKS (and re-check the column mapping) before proceeding."
         )
 
     cfg = ESM2_CONFIGS[model_name]
@@ -143,8 +138,9 @@ def convert(model_name: str, out_dir: str, torch_hub_dir: str | None = None) -> 
         for other in inv_freqs[1:]:
             if not np.array_equal(other, inv_freqs[0]):
                 raise SystemExit(
-                    "per-layer rot_emb.inv_freq buffers differ; esm2_jax assumes "
-                    "one shared rotary table across layers."
+                    "per-layer rot_emb.inv_freq buffers differ; "
+                    "nudgempnn.esm.model assumes one shared rotary table "
+                    "across layers."
                 )
         out["rotary_inv_freq"] = inv_freqs[0]
         print(f"[convert] exported rotary inv_freq from checkpoint "
@@ -167,7 +163,8 @@ def convert(model_name: str, out_dir: str, torch_hub_dir: str | None = None) -> 
             and not np.array_equal(_t(sd["lm_head.weight"]), out["embed_tokens"])):
         raise SystemExit(
             "lm_head.weight is not tied to embed_tokens.weight in this "
-            "checkpoint; esm2_jax.lm_head assumes tying and would be wrong."
+            "checkpoint; nudgempnn.esm.model.lm_head assumes tying and would "
+            "be wrong."
         )
 
     # Sanity: every checkpoint tensor is either consumed or explicitly skipped.

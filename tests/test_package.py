@@ -39,6 +39,33 @@ def test_version_is_set():
     assert nudgempnn.__version__.count(".") == 2
 
 
+def test_the_converter_runs_where_only_torch_lives():
+    """``esm-convert`` declares torch and fair-esm, and deliberately not jax.
+
+    So the converter has to reach the architecture table and the alphabet
+    without importing the JAX port. It reached them through
+    ``nudgempnn.esm.model``, which imports jax at module scope, and conversion
+    died on a bare ImportError after loading the checkpoint.
+    """
+    from nudgempnn.esm.vocab import ESM2_CONFIGS, ESM2_TOKS
+
+    code = (
+        "import sys\n"
+        "class Block:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name == 'jax' or name.startswith('jax.'):\n"
+        "            raise ImportError('no jax in an esm-convert environment')\n"
+        "sys.meta_path.insert(0, Block())\n"
+        "from nudgempnn.esm.convert import ESM2_CONFIGS, ESM2_TOKS\n"
+        "import nudgempnn.esm.weights\n"
+        "print(len(ESM2_CONFIGS), len(ESM2_TOKS))\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                          text=True)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == [str(len(ESM2_CONFIGS)), str(len(ESM2_TOKS))]
+
+
 def test_the_sampler_helpers_import_without_haiku():
     """``design_sequence`` reads a prepped model's ``S`` with numpy and nothing
     else, so a caller holding only the esm extra must be able to reach it. The
