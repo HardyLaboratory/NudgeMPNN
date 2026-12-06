@@ -21,26 +21,23 @@ those operations. Nothing is retrained. There are no weights to distribute.
 
 ## Terms
 
-| term | bias against | weight | requirements |
+Five terms and the weight default.
+
+| term | what it biases | weight | requirements |
 |---|---|---|---|
-| `hyd` | apolar residues on the exposed surface, away from the interface | 3.0 logit units | static matrix |
-| `ox` | methionine and tryptophan where they are exposed | 3.0 logit units | static matrix |
-| `chg` | net charge outside -2 to +2 e | 1.0 logit units | needs the sampler |
-| `mot` | `NG`/`NS`/`NT`, `DG`/`DP`, and `N`-X-`S`/`T` sequons | 2.0 logit units | needs the sampler |
+| `hyd` | against apolar residues on the exposed surface, away from the interface | 3.0 logit units | static matrix |
+| `ox` | against methionine and tryptophan where they are exposed | 3.0 logit units | static matrix |
+| `chg` | against net charge outside -2 to +2 e | 1.0 logit units | needs the sampler |
+| `mot` | against `NG`/`NS`/`NT`, `DG`/`DP`, and `N`-X-`S`/`T` sequons | 2.0 logit units | needs the sampler |
+| `esm` | toward what ESM-2 expects at each position | 0.3 logit units | needs the esm extra |
 
-Those are the weights each term was validated at. Each was measured on its own,
-against one shared decode of the same 624 backbones as the control.
+The first four ran on 624 backbones, one term at a time, against one shared
+control decode. `esm` ran separately. Run `esm` alone: stacked with `ox` it
+lifts exposed methionine and tryptophan by 0.191, against the 0.127 margin `ox`
+holds. See [the ESM-2 term](#esm-2-term) below.
 
-| term | what it encourages | weight | requirements |
-|---|---|---|---|
-| `esm` | what ESM-2 expects at each position | 0.3 logit units | needs the esm extra |
-
-`esm` was measured apart from the other four. It was tested at 1.0 and at 0.3:
-1.0 failed its rule, 0.3 cleared it, and a second run named 0.3 in advance and
-read it on fresh backbones. `--terms esm` takes 0.3 unless `--weight
-esm=...` overrides it. Run it alone -- stacked with `ox` it lifts exposed M/W by
-0.191 against the 0.127 margin `ox` holds. See [the ESM-2
-term](#esm-2-term) below.
+The command line applies these weights unless you pass `--weight TERM=VALUE`,
+and `axes_for_terms` does the same. `nudgempnn terms` prints the table.
 
 `hyd` is masked to the exposed non-interface surface. That masking is what
 separates this term from a global hydrophobicity penalty. Hydrophobicity is
@@ -112,13 +109,51 @@ from nudgempnn import axes_for_terms
 from nudgempnn.esm import esm_profile
 
 profile = esm_profile(binder_sequence)        # [L, 20], centred and floored
-axes = axes_for_terms(["hyd", "ox", "esm"],
-                      weights={"esm": 1.0},
+axes = axes_for_terms(["hyd", "esm"],
+                      weights={"esm": 0.3},   # the tested weight
                       esm_kwargs={"profile": profile})
 ```
 
 Importing `nudgempnn` never imports jax. `nudgempnn.esm` is imported only when
 the term is requested, and `esm_axis` at weight 0 runs no model.
+
+## Your own profile
+
+`profile` mode takes any per-position matrix: a PSSM, an MSA frequency table,
+another language model. `esm` uses this mode. The axis adds
+`weight * mask[i] * profile[i, a]` to the logits, one row per designed position.
+
+```python
+import numpy as np
+from nudgempnn import BiasAxis, axes_for_terms, bias_from_pdb
+
+profile = np.load("pssm.npy")                  # [L, 20], ARNDCQEGHILKMFPSTWYV
+profile -= profile.mean(axis=1, keepdims=True)
+profile = np.maximum(profile, -8.0)
+
+axis = BiasAxis(mode="profile", profile=profile, weight=1.0, mask="all",
+                label="pssm")
+result = bias_from_pdb("design.pdb", "B",
+                       axes_for_terms(["hyd", "ox"]) + [axis])
+```
+
+Four rules:
+
+- **Order the columns `ARNDCQEGHILKMFPSTWYV`**, the AlphaFold 20. Export
+  permutes them for ProteinMPNN. The wrong order runs anyway and biases the
+  wrong residue at every position.
+- **A high entry encourages that residue.** The other modes penalise. This one
+  rewards.
+- **Centre each row, then floor it.** A per-position constant cancels in the
+  softmax but misstates the bias to anyone reading the matrix. Raw
+  log-probabilities reach -20, which at a weight of a few outvotes every other
+  axis. `esm_profile` does both, flooring at -8.
+- **Pass `mask="all"`.** `BiasAxis` defaults to `exposed_non_interface`, which
+  keeps the profile on the exposed non-interface surface only.
+
+The matrix is fixed before decoding, so it exports into a bias file like `hyd`
+and `ox`. Its row count must match the designed chain. No profile ships with the
+package, and your own profile has no tested weight.
 
 ## Install
 
@@ -277,8 +312,8 @@ largest penalty in that row and the residue that penalty discourages.
 - `hyd` + `ox` has not been measured as a pair in isolation. See the note above.
 - The isoelectric-point term (`repel_band` mode) is in the library, but it is
   not one of the four validated terms.
-- `profile` mode takes a per-position preference matrix. No profile ships with
-  the package, so supply your own, from a PSSM or a language model.
+- A `profile` of your own has no tested weight. See [your own
+  profile](#your-own-profile).
 
 ## Related, and what did not work
 
