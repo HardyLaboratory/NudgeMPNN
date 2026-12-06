@@ -23,10 +23,10 @@ needs ESM-2 itself expressed in JAX. That is what this file is.
 Design choices
 --------------
 * **No torch, no flax, no haiku.** Parameters are a plain nested dict of
-  ``jnp`` arrays -- an ordinary JAX pytree. The container ships jax 0.6.2 and
-  numpy 1.26.4 and nothing else is required. Weights are converted offline
-  once by ``tools/convert_esm2_weights.py`` (which *does* need torch) into an
-  ``.npz`` + ``.json`` pair; nothing at design time touches PyTorch.
+  ``jnp`` arrays -- an ordinary JAX pytree. jax and numpy are all it needs.
+  Weights are converted once by :mod:`nudgempnn.esm.convert` (which *does* need
+  torch) into an ``.npz`` + ``.json`` pair; nothing at design time touches
+  PyTorch.
 * **Soft sequences are first class.** :func:`esm2_forward` takes a *continuous*
   ``[B, T, V]`` distribution over the ESM-2 vocabulary rather than integer
   tokens, so the whole forward pass is differentiable w.r.t. ColabDesign's
@@ -54,8 +54,9 @@ to get subtly wrong:
 * LayerNorm uses the biased variance (torch ``LayerNorm``, ``eps=1e-5``).
 * GELU is the exact ``erf`` form, not the tanh approximation.
 
-``tests/test_esm2_jax.py`` asserts agreement with the PyTorch reference to
-tight tolerances on real weights.
+``tests/cross_env_check.py`` asserts agreement with the PyTorch reference to
+tight tolerances on real weights. The pytest suite does not: torch and the
+converted checkpoint are never both to hand where it runs.
 """
 
 from __future__ import annotations
@@ -69,8 +70,8 @@ from .vocab import (CLS_IDX, EOS_IDX, ESM2_CONFIGS, ESM2_PARAM_BYTES_F32,
                     ESM2_TOK_TO_IDX, ESM2_TOKS, MASK_IDX, PAD_IDX,
                     VOCAB_SIZE)
 
-#: Re-exported above so that ``from .model import ESM2_CONFIGS`` keeps working
-#: for the loader and the converter. :mod:`nudgempnn.esm.vocab` is the source.
+#: :mod:`nudgempnn.esm.vocab` is the source for all of the above. Import them
+#: from there, not from here: this module needs jax and the vocabulary does not.
 
 #: fair-esm ``ESM2.forward``: ``mask_ratio_train = 0.15 * 0.8``.
 MASK_RATIO_TRAIN = 0.15 * 0.8
@@ -293,7 +294,7 @@ def esm2_forward(
     """Run ESM-2 and return masked-LM logits.
 
     Args:
-        params: pytree from :func:`~src.design.esm2_weights.load_esm2_params`.
+        params: pytree from :func:`nudgempnn.esm.weights.load_esm2_params`.
             ``params["layers"]`` is *stacked*: every leaf carries a leading
             ``num_layers`` axis.
         soft_tokens: ``[B, T, V]`` non-negative rows summing to 1 -- a soft
