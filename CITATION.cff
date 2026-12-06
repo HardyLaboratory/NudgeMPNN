@@ -5,7 +5,7 @@ type: software
 authors:
   - family-names: Silke
     given-names: Ben
-repository-code: "https://github.com/ben-silke/nudgeMPNN"
+repository-code: "https://github.com/HardyLaboratory/nudgeMPNN"
 license: MIT
 version: 0.1.0
 abstract: >-

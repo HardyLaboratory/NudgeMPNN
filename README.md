@@ -1,7 +1,6 @@
 # NudgeMPNN
 
-A developability bias for ProteinMPNN. **ProteinMPNN itself is unmodified and
-has not been retrained.**
+NudgeMPNN is a developability bias for binder design using [ProteinMPNN](https://github.com/dauparas/ProteinMPNN). A developability bias for ProteinMPNN. **ProteinMPNN itself is unmodified and has not been retrained.**
 
 Binder design pipelines hallucinate a backbone, and ProteinMPNN then writes the
 sequence onto it. ProteinMPNN changes a median 63.4% of the residues, so any
@@ -18,15 +17,21 @@ with the structure.
 The package reads a PDB and writes a bias file, and provides a command line for
 those operations. Nothing is retrained. There are no weights to distribute.
 
-
-## Terms
+NudgeMPNN provides five developability terms to bias ProteinMPNN's output logits: surface
+hydrophobicity away from the interface (`hyd`), oxidation-prone exposed methionine
+and tryptophan (`ox`), sequence naturalness according to ESM-2 (`esm`), a net-charge band (`chg`), and sequence-liability motifs (`mot`).
+The first three export as a bias
+matrix that ProteinMPNN can read through --bias_by_res_jsonl; the other
+two are measured on the sequence while it is being decoded and run inside a
+patched decode loop using ColabDesign.
 
 Five terms and the weight default.
 
 | term | what it biases | weight | requirements |
 |---|---|---|---|
-| `hyd` | against apolar residues on the exposed surface, away from the interface | 3.0 logit units | static matrix |
-| `ox` | against methionine and tryptophan where they are exposed | 3.0 logit units | static matrix |
+| `hyd` | against solvent-exposed hydrophobic residues away from the interface | 3.0 logit units | static matrix |
+| `ox` | against solvent-exposed oxidation sensitive residues (methionine and tryptophan) | 3.0 logit units | static matrix |
+| `esm` | what ESM-2 prefers at each position | 0.3 logit units | needs the esm extra |
 | `chg` | against net charge outside -2 to +2 e | 1.0 logit units | needs the sampler |
 | `mot` | against `NG`/`NS`/`NT`, `DG`/`DP`, and `N`-X-`S`/`T` sequons | 2.0 logit units | needs the sampler |
 | `esm` | toward what ESM-2 expects at each position | 0.3 logit units | needs the esm extra |
@@ -76,15 +81,21 @@ isolation.
 That determines whether the bias file alone is sufficient for a given
 application.
 
-## ESM-2 term
+## Installation
 
-`esm` adds ESM-2's per-position amino-acid preference to ProteinMPNN's logits.
-ESM-2 is **not** retrained, ProteinMPNN is still unmodified, and this is one
-more additive bias.
+NudgeMPNN requires Python 3.10 or newer.
+
+### Minimal installation ("ox" + "hyd")
+```bash
+pip install .                 # numpy only
+```
+
+### ESM installation ("esm")
+
+Convert ESM weights (requires PyTorch and generates ~2.6 GB of float32 weights)
 
 ```bash
-pip install 'nudgeMPNN[esm]'                       # jax; no haiku, no ColabDesign
-pip install 'nudgeMPNN[esm-convert]'               # torch + fair-esm, once
+pip install '.[esm-convert]' # torch + fair-esm
 python -m nudgempnn.esm.convert --model esm2_t33_650M_UR50D \
     --out-dir ~/.cache/nudgempnn/esm2              # ~2.6 GB of float32 weights
 
@@ -164,13 +175,15 @@ pip install 'nudgeMPNN[esm]'          # adds the esm term: jax
 pip install 'nudgeMPNN[esm-convert]'  # the weight converter: torch, fair-esm
 ```
 
-The patched sampler also needs ColabDesign, which has no PyPI release:
+### Sampler installation ("chg" + "mot")
+The patched sampler also needs JAX and ColabDesign:
 
 ```bash
+pip install '.[sampler]'      # adds the patched sampler: jax, dm-haiku
 pip install git+https://github.com/sokrypton/ColabDesign.git
 ```
 
-The esm term is two environments, on purpose:
+The esm term is two environments:
 
 - `esm`: use wherever designs run, every time you write a bias file with esm.
 - `esm-convert`: use once, wherever torch lives, to convert the published
@@ -183,23 +196,34 @@ the two.
 Python 3.9 or newer. The bias file runs on numpy alone, with no JAX,
 ColabDesign, PyRosetta or GPU anywhere in the path.
 
-## Use it with official ProteinMPNN
+## ProteinMPNN (ox + hyd + esm terms only)
+
+Fetch the source code of [ProteinMPNN](https://github.com/dauparas/ProteinMPNN)
+
+```bash
+git clone https://github.com/dauparas/ProteinMPNN.git
+```
+
+Then install PyTorch into the same environment, **either** the CPU build:
+
+```bash
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+**or** a CUDA build. Pick the CUDA version your driver supports (check
+`nvidia-smi`) and use the matching index,
+for example CUDA 12.1:
+
+```bash
+python -m pip install torch --index-url https://download.pytorch.org/whl/cu121
+```
+
+Prepare the bias JSONL file from the binder PDB file. Only `hyd`, `ox`, and `esm` terms can be used. For example, if the binder chain is 'A' and you want to apply all three terms:
 
 ```bash
 nudgempnn bias \
-    --pdb design.pdb --design-chain B --terms hyd,ox \
+    --pdb examples/binder.pdb --design-chain A --terms hyd,ox,esm \
     --format proteinmpnn --out bias_by_res.jsonl
-
-python protein_mpnn_run.py \
-    --pdb_path design.pdb --pdb_path_chains B \
-    --bias_by_res_jsonl bias_by_res.jsonl \
-    --out_folder out --num_seq_per_target 8
-```
-
-That is the whole integration. The file it writes looks like this:
-
-```
-{"<pdb name>": {"<chain letter>": [[21 floats], ... one row per residue]}}
 ```
 
 `--design-chain` is the chain whose sequence is being designed. Every other
@@ -207,39 +231,61 @@ chain in the file is treated as the target, and those chains are used to locate
 the interface. Override them with `--target-chain`, or pass `--monomer` for
 none.
 
-## Use it with ColabDesign
+The output bias file contains a nested array with floats for each residue.
 
-```python
-import numpy as np
-from nudgempnn import axes_for_terms, bias_from_pdb
-
-result = bias_from_pdb("design.pdb", "B", axes_for_terms(["hyd", "ox"]))
-
-mpnn_model.prep_inputs(pdb_filename="design.pdb", chain="A,B", fix_pos="A")
-# ADD to the matrix, never replace it -- see the errors section below
-mpnn_model._inputs["bias"][-len(result):] += result.matrix
+```
+{"<pdb name>": {"<chain letter>": [[21 floats], ... one row per residue]}}
 ```
 
-Or let the package install it, which also handles `fix_pos`:
-
-```python
-from nudgempnn.sampler import apply_composition_bias
-apply_composition_bias(mpnn_model, axes_for_terms(["hyd", "ox"]), design_len=76)
-```
-
-## Terms through the patched sampler
+Next, provide the bias JSONL file to ProteinMPPN, specifying the chain to be designed e.g. A.
 
 ```bash
-nudgempnn sample --pdb design.pdb --design-chain B \
-    --terms hyd,ox,chg,mot --num 8 --control --out designs.fasta
+python ProteinMPNN/protein_mpnn_run.py \
+    --pdb_path examples/binder.pdb --pdb_path_chains A \
+    --bias_by_res_jsonl bias_by_res.jsonl \
+    --out_folder out --num_seq_per_target 8
+```
+
+
+## ColabDesign (compatible with all terms)
+
+Install [ColabDesign](https://github.com/sokrypton/ColabDesign)
+
+```bash
+pip install git+https://github.com/sokrypton/ColabDesign.git
+```
+
+For a PDB file containing a binder chain (A) and a target chain (B):
+
+```bash
+nudgempnn sample --pdb examples/binder.pdb --design-chain A \
+    --terms hyd,ox,chg,mot,esm --num 8 --control --out designs.fasta
 ```
 
 `--control` samples the same backbone with every term off, which produces an
-unbiased draw at the same sample budget for comparison.
+unbiased sequence for comparison.
+
+Alternatively, you can use python:
+
+```python
+from colabdesign.mpnn import mk_mpnn_model
+from nudgempnn import axes_for_terms
+from nudgempnn.sampler import apply_composition_bias
+
+mpnn_model = mk_mpnn_model()
+mpnn_model.prep_inputs(pdb_filename="examples/binder.pdb", chain="A,B", fix_pos="B")
+
+axes = axes_for_terms(["hyd", "ox", "chg", "mot", "esm"])
+delta = apply_composition_bias(mpnn_model, axes, "A")
+
+seqs = mpnn_model.sample(num=8, temperature=0.1)
+print(seqs["seq"])
+```
+
 
 ## For ProteinDJ and other pipelines
 
-[ProteinDJ](https://github.com/PapenfussLab/proteindj) runs fold design,
+[ProteinDJ](https://github.com/HardyLaboratory/proteindj) runs fold design,
 sequence design, structure prediction and analysis, and its sequence-design
 stage is ProteinMPNN or Full-Atom MPNN. The bias file is added to that stage as
 one extra process. Write the bias file from the backbone, then add
@@ -300,7 +346,7 @@ computes `softmax((logits + bias)/T)`. Those are the same expression, so a bias
 in logit units means the same thing in either codebase, at any sampling
 temperature. No rescaling.
 
-## What to check on the output
+## Scoring sequences
 
 ```bash
 nudgempnn score --seq MKWLLEAVRKSGMWDNGTKEEL
@@ -309,8 +355,6 @@ nudgempnn score --seq MKWLLEAVRKSGMWDNGTKEEL
 That reports net charge in e, the isoelectric point, the exposed-prone
 methionine and tryptophan count, and the three motif counts. Run it on both
 decodes, biased and unbiased, then compare the distributions.
-**Always compare against an equal-budget unbiased draw**, because a
-best-of-round statistic hides a collapsing distribution completely.
 
 `nudgempnn bias --report report.tsv` writes a row per residue. Each row gives
 the burial count, soft exposure and soft interface membership, along with the
@@ -318,26 +362,12 @@ largest penalty in that row and the residue that penalty discourages.
 
 ## Known gaps
 
-- PDB only. mmCIF is not read, and AlphaFold 3 and Boltz both write it, so
+- PDB only. mmCIF is not read, and AlphaFold3 and Boltz both write it, so
   convert first: `gemmi convert in.cif out.pdb`.
-- `hyd` + `ox` has not been measured as a pair in isolation. See the note above.
 - The isoelectric-point term (`repel_band` mode) is in the library, but it is
   not one of the four validated terms.
 - A `profile` of your own has no tested weight. See [your own
   profile](#your-own-profile).
-
-## Related, and what did not work
-
-A **learned** per-position bias, updated from design scores round by round,
-makes designs worse every round. On one target, 432 sequences under a learned
-bias gave a best pDockQ 0.0109 **worse** than 53 unbiased sequences, at 8.2x the
-compute, and the sampled mean fell every round. ProteinMPNN already picks
-residues that make a backbone fold confidently, so predictor-confidence
-objectives provide no orthogonal binding signal to offset the loss introduced by
-a log-odds update. Selection from an unbiased draw remains effective. Updating
-the bias from design scores does not. The fixed, physically-motivated bias in
-this package is computed from the backbone and never updated from a score, and
-it is the one that was measured to help.
 
 ## Licence
 
