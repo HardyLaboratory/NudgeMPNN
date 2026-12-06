@@ -33,11 +33,13 @@ against one shared decode of the same 624 backbones as the control.
 
 | term | what it encourages | weight | requirements |
 |---|---|---|---|
-| `esm` | what ESM-2 expects at each position | **unmeasured** | needs the esm extra |
+| `esm` | what ESM-2 expects at each position | 0.3 logit units | needs the esm extra |
 
-`esm` was not in that screen, so it has no measured weight. `--terms esm`
-therefore requires an explicit `--weight esm=...`, and without one the command
-exits with an error instead of applying a default weight. See [the ESM-2
+`esm` was measured apart from the other four. It was tested at 1.0 and at 0.3:
+1.0 failed its rule, 0.3 cleared it, and a second run named 0.3 in advance and
+read it on fresh backbones. `--terms esm` takes 0.3 unless `--weight
+esm=...` overrides it. Run it alone -- stacked with `ox` it lifts exposed M/W by
+0.191 against the 0.127 margin `ox` holds. See [the ESM-2
 term](#esm-2-term) below.
 
 `hyd` is masked to the exposed non-interface surface. That masking is what
@@ -90,7 +92,7 @@ python -m nudgempnn.esm.convert --model esm2_t33_650M_UR50D \
     --out-dir ~/.cache/nudgempnn/esm2              # ~2.6 GB of float32 weights
 
 nudgempnn bias --pdb design.pdb --design-chain B \
-    --terms hyd,ox,esm --weight esm=1.0 \
+    --terms esm \
     --format proteinmpnn --out bias_by_res.jsonl
 ```
 
