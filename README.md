@@ -1,5 +1,7 @@
 # NudgeMPNN
 
+[Link to preprint](https://doi.org/10.64898/2026.12.07.771309)
+
 NudgeMPNN is a developability bias for binder design using
 [ProteinMPNN](https://github.com/dauparas/ProteinMPNN). **ProteinMPNN itself is
 unmodified and has not been retrained.**
@@ -332,3 +334,10 @@ largest penalty in that row and the residue that penalty discourages.
 
 MIT. The vendored ColabDesign sampler keeps its own notice, which is in
 `LICENSE`. ProteinMPNN is not redistributed here.
+
+If you use NudgeMPNN, please cite:
+PartialCraft - Partial and modular design of protein binders with PartialCraft
+Benjamin Silke, Dylan Silke, Isabelle Lucet, John Silke, Simon Williams, Joshua M Hardy
+bioRxiv 2026.12.07.771309; doi: https://doi.org/10.64898/2026.12.07.771309
+
+ProteinMPNN - Dauparas, J., Anishchenko, I., Bennett, N. et al. Robust deep learning-based protein sequence design using ProteinMPNN. Science 378, 49-56 (2022). https://doi.org/10.1126/science.add2187
